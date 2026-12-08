@@ -1,4 +1,5 @@
 // Leitura do banco do Mais Corret (.mdb) para preparar o envio de volta.
+import { senhaDoMdb } from "./senha";
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export type BancoMais = {
@@ -13,6 +14,8 @@ export type BancoMais = {
   ramos: any[];
   seguradoras: any[];
   produtores: any[];
+  /** Senha do banco (o Mais Corret protege o .mdb com senha), para o executor abrir. */
+  senha: string | null;
   /** Vínculos gravados pelos envios anteriores (tabela criada pelo próprio envio). */
   sync: { uuid: string; tabela: string; chave: number }[];
 };
@@ -24,6 +27,7 @@ export function lerBancoMaisDeBuffer(MDBReader: any, buf: unknown): BancoMais {
     throw new Error("Este arquivo não parece ser o banco do Mais Corret.");
   const t = (n: string): any[] => (nomes.includes(n) ? reader.getTable(n).getData() : []);
   return {
+    senha: senhaDoMdb(new Uint8Array(buf as ArrayLike<number>)),
     clientes: t("clientes"),
     fones: t("telefonecliente"),
     emails: t("internetcliente"),

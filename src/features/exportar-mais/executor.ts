@@ -105,7 +105,7 @@ function Abrir($senha) {
   throw $erro
 }
 $cn = $null
-try { $cn = Abrir $null } catch {
+try { $cn = Abrir $pacote['senha'] } catch {
   $msgErro = $_.Exception.Message
   if ($msgErro -match 'senha|password') {
     Add-Type -AssemblyName Microsoft.VisualBasic
