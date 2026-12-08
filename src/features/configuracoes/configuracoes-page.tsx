@@ -39,6 +39,7 @@ import { validateDocument, validateEmail } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import { impostoComissao } from "@/lib/domain";
 import { ImportacaoSection } from "@/features/importacao/importacao-section";
+import { ExportarMaisSection } from "@/features/exportar-mais/exportar-mais-section";
 import { BackupSection } from "./backup-section";
 import { ProdutoresSection } from "@/features/produtores/produtores-section";
 import { AssinaturaSection } from "@/features/assinatura/assinatura-section";
@@ -129,6 +130,7 @@ export function ConfiguracoesPage({
           {tab === "privacidade" && <PrivacidadeSection />}
           {tab === "backup" && ws.isAdmin && <BackupSection />}
           {tab === "importar" && ws.isAdmin && <ImportacaoSection />}
+          {tab === "importar" && ws.souDono && <ExportarMaisSection />}
           {tab === "demo" && ws.isAdmin && <DemoSection />}
         </div>
       </div>

@@ -160,7 +160,29 @@ function sha1(message: string): string {
   return [h0, h1, h2, h3, h4].map((x) => x.toString(16).padStart(8, "0")).join("");
 }
 
+/**
+ * Id do Corretix para um registro do Mais Corret (sempre o mesmo para a mesma corretora e a
+ * mesma chave). Também usado no envio de volta para o Mais, para achar o registro de origem.
+ */
+export function uidMaisCorret(empresaId: string, kind: string, key: unknown): string {
+  const h = sha1(`maiscorret:${empresaId}:${kind}:${String(key)}`);
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16] ?? "0", 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
 // ---------------------------------------------------------------- tabelas de apoio
+/** Código de motivo de não renovação do Mais Corret (tap_nrenovacao) ↔ motivo do Corretix. */
+export const MOTIVO_MAIS: Record<number, string> = {
+  1: "Fez em outra corretora",
+  2: "Sinistro total",
+  3: "Vendeu o bem",
+  4: "Vai ficar sem seguro",
+  6: "Outros",
+};
+export function motivoDoMais(cod: unknown, descricao: string): string {
+  const m = MOTIVO_MAIS[Number(cod)];
+  return m && m !== "Outros" ? m : `Outros — ${descricao}`;
+}
+
 const ESTADO_CIVIL: Record<number, string> = {
   1: "Solteiro(a)",
   2: "Casado(a)",
@@ -528,10 +550,7 @@ export function buildImport(T: LegacyTables, opts: ImportOptions): ImportPlan {
   const TODAY = opts.today ?? new Date().toISOString().slice(0, 10);
   const NOW = new Date().toISOString();
   const adminId = opts.adminId;
-  const uid = (kind: string, key: unknown) => {
-    const h = sha1(`maiscorret:${opts.empresaId}:${kind}:${String(key)}`);
-    return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16] ?? "0", 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
-  };
+  const uid = (kind: string, key: unknown) => uidMaisCorret(opts.empresaId, kind, key);
   const avisos: string[] = [];
   const ignorados = new Map<string, number>();
   const skip = (what: string, why: string) => {
@@ -888,14 +907,11 @@ export function buildImport(T: LegacyTables, opts: ImportOptions): ImportPlan {
       } else if (p.status === 4) {
         status = "Encerrada";
         renovacao_status = "Não renovada";
-        // Motivos do Mais Corret → motivos padronizados do Corretix.
-        const cod = Number(p.motivonaorenovar);
-        renovacao_obs =
-          cod === 4
-            ? "Sinistro total"
-            : cod === 3
-              ? "Vendeu o bem — transferência de direitos e obrigações"
-              : `Outros — ${motivo.get(p.motivonaorenovar) ?? "não renovada no sistema anterior"}`;
+        // Motivos do Mais Corret (tabela tap_nrenovacao) → motivos padronizados do Corretix.
+        renovacao_obs = motivoDoMais(
+          p.motivonaorenovar,
+          motivo.get(p.motivonaorenovar) ?? "não renovada no sistema anterior",
+        );
       } else if (sucessor.has(p.chaveproposta)) {
         status = "Renovada";
         renovacao_status = "Renovada";

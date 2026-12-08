@@ -1,0 +1,51 @@
+// Leitura do banco do Mais Corret (.mdb) para preparar o envio de volta.
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export type BancoMais = {
+  clientes: any[];
+  fones: any[];
+  emails: any[];
+  enderecos: any[];
+  pastas: any[];
+  propostas: any[];
+  parcelas: any[];
+  comissoes: any[];
+  ramos: any[];
+  seguradoras: any[];
+  produtores: any[];
+  /** Vínculos gravados pelos envios anteriores (tabela criada pelo próprio envio). */
+  sync: { uuid: string; tabela: string; chave: number }[];
+};
+
+export function lerBancoMaisDeBuffer(MDBReader: any, buf: unknown): BancoMais {
+  const reader = new MDBReader(buf);
+  const nomes: string[] = reader.getTableNames();
+  if (!nomes.includes("clientes") || !nomes.includes("seg_proposta"))
+    throw new Error("Este arquivo não parece ser o banco do Mais Corret.");
+  const t = (n: string): any[] => (nomes.includes(n) ? reader.getTable(n).getData() : []);
+  return {
+    clientes: t("clientes"),
+    fones: t("telefonecliente"),
+    emails: t("internetcliente"),
+    enderecos: t("enderecocliente"),
+    pastas: t("seg_pastas"),
+    propostas: t("seg_proposta"),
+    parcelas: t("parcelas"),
+    comissoes: t("comissao_parcelas"),
+    ramos: t("ramos"),
+    seguradoras: t("seguradoras"),
+    produtores: t("produtores"),
+    sync: t("corretix_sync").map((r) => ({
+      uuid: String(r.uuid),
+      tabela: String(r.tabela),
+      chave: Number(r.chave),
+    })),
+  };
+}
+
+export async function lerBancoMais(file: File): Promise<BancoMais> {
+  const { Buffer } = await import("buffer-polyfill");
+  (globalThis as any).Buffer ??= Buffer;
+  const { default: MDBReader } = await import("mdb-reader");
+  return lerBancoMaisDeBuffer(MDBReader, Buffer.from(await file.arrayBuffer()));
+}
