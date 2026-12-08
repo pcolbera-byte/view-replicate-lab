@@ -89,11 +89,18 @@ function cpfFmt(d: string) {
       ? `${d.slice(0, 2)}.${d.slice(2, 5)}.${d.slice(5, 8)}/${d.slice(8, 12)}-${d.slice(12)}`
       : d;
 }
-function placaFmt(p: unknown) {
-  const s = txt(p)
+/**
+ * Placa no padrão do Mais Corret (campo com máscara "AAA-9999"). Placa Mercosul vira o
+ * equivalente no padrão antigo, pela regra oficial de conversão (5º caractere: A=0 … J=9),
+ * como o Mais guarda: FKS1E07 → FKS-1407.
+ */
+export function placaMais(p: unknown): string | null {
+  let s = txt(p)
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "");
-  return s.length === 7 ? `${s.slice(0, 3)}-${s.slice(3)}` : s || null;
+  if (/^[A-Z]{3}[0-9][A-J][0-9]{2}$/.test(s))
+    s = s.slice(0, 4) + String(s.charCodeAt(4) - 65) + s.slice(5);
+  return /^[A-Z]{3}[0-9]{4}$/.test(s) ? `${s.slice(0, 3)}-${s.slice(3)}` : s || null;
 }
 
 /** Ramo do Corretix → nomes possíveis no cadastro de ramos do Mais. */
@@ -550,7 +557,7 @@ export function planejarEnvio(
           descr: up([v.marca, v.modelo].filter(Boolean).join(" "), 120),
           anofab: v.ano_fabricacao ?? null,
           anomod: v.ano_modelo ?? v.ano ?? null,
-          placa: placaFmt(v.placa),
+          placa: placaMais(v.placa),
           chassi: up(v.chassi, 40),
           renavam: corta(v.renavam, 40),
           combustivel: COMBUSTIVEL[txt(v.combustivel)] ?? null,
