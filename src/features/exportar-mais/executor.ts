@@ -192,8 +192,8 @@ try {
     if ($o['op'] -eq 'insert') {
       $uuid = [string]$o['uuid']
       if ($sync.ContainsKey($uuid)) { $pulados++; continue }
-      $cmd.CommandText = 'INSERT INTO [' + $o['tabela'] + '] (' + (($cols | ForEach-Object { '[' + $_ + ']' }) -join ', ') + ') VALUES (' + (($cols | ForEach-Object { '?' }) -join ', ') + ')'
-      foreach ($k in $cols) { AddP $cmd $vals[$k] }
+      $cmd.CommandText = 'INSERT INTO [' + $o['tabela'] + '] (' + (($cols | ForEach-Object { '[' + $_ + ']' }) -join ', ') + ') VALUES (' + (($cols | ForEach-Object { if ($null -eq $vals[$_]) { 'NULL' } else { '?' } }) -join ', ') + ')'
+      foreach ($k in $cols) { if ($null -ne $vals[$k]) { AddP $cmd $vals[$k] } }
       [void]$cmd.ExecuteNonQuery()
       $idc = $cn.CreateCommand(); $idc.Transaction = $tx; $idc.CommandText = 'SELECT @@IDENTITY'
       $novo = [int]$idc.ExecuteScalar()
@@ -205,8 +205,8 @@ try {
       [void]$sc.ExecuteNonQuery()
       $log.Add('incluído  ' + $o['tabela'] + ' #' + $novo + '  ' + $atual)
     } else {
-      $cmd.CommandText = 'UPDATE [' + $o['tabela'] + '] SET ' + (($cols | ForEach-Object { '[' + $_ + '] = ?' }) -join ', ') + ' WHERE [' + $o['pk'] + '] = ?'
-      foreach ($k in $cols) { AddP $cmd $vals[$k] }
+      $cmd.CommandText = 'UPDATE [' + $o['tabela'] + '] SET ' + (($cols | ForEach-Object { if ($null -eq $vals[$_]) { '[' + $_ + '] = NULL' } else { '[' + $_ + '] = ?' } }) -join ', ') + ' WHERE [' + $o['pk'] + '] = ?'
+      foreach ($k in $cols) { if ($null -ne $vals[$k]) { AddP $cmd $vals[$k] } }
       AddP $cmd $o['chave']
       $n = $cmd.ExecuteNonQuery()
       $log.Add('alterado  ' + $o['tabela'] + ' (' + $n + ')  ' + $atual)

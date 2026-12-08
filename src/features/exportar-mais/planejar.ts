@@ -666,6 +666,45 @@ export function planejarEnvio(
   for (const o of ops)
     if (o.op === "insert")
       o.valores = Object.fromEntries(Object.entries(o.valores).filter(([, v]) => v !== null));
+  // Campos que o Mais deixa vazios: grava vazio também (senão o Access põe o valor padrão,
+  // como 0, que algumas listas do Mais não aceitam).
+  for (const o of ops)
+    if (o.op === "insert")
+      for (const col of mais.nulos?.[o.tabela] ?? [])
+        if (col !== o.pk && !(col in o.valores)) o.valores[col] = null;
+  // Correção dos registros gravados por envios anteriores com esses valores padrão.
+  const tabelasVistas: Record<string, { rows: any[]; pk: string }> = {
+    clientes: { rows: mais.clientes, pk: "codcli" },
+    seg_proposta: { rows: mais.propostas, pk: "chaveproposta" },
+    parcelas: { rows: mais.parcelas, pk: "chaveparcela" },
+    comissao_parcelas: { rows: mais.comissoes, pk: "chavecomissao" },
+    itensauto: { rows: mais.itensauto ?? [], pk: "chaveitem" },
+    comissao_rateio: { rows: mais.rateio ?? [], pk: "codcomissaorateio" },
+  };
+  const PADROES = new Set<unknown>([0, 1, "N", "S", "P"]);
+  // Campos que o envio preenche de propósito (1 = Álcool, Particular, item 1...).
+  const ENVIADOS: Record<string, string[]> = {
+    itensauto: ["nitem", "combustivel", "uso", "anofab", "anomod"],
+    seg_proposta: ["status", "tipoproposta", "emitido", "origem"],
+  };
+  for (const s of mais.sync) {
+    const tv = tabelasVistas[s.tabela];
+    const cols = mais.nulos?.[s.tabela] ?? [];
+    if (!tv || !cols.length) continue;
+    const row = tv.rows.find((r) => Number(r[tv.pk]) === s.chave);
+    if (!row) continue;
+    const limpar = cols.filter((c) => PADROES.has(row[c]) && !ENVIADOS[s.tabela]?.includes(c));
+    if (!limpar.length) continue;
+    ops.push({
+      op: "update",
+      tabela: s.tabela,
+      pk: tv.pk,
+      chave: s.chave,
+      valores: Object.fromEntries(limpar.map((c) => [c, null])),
+      descricao: `Correção de campos vazios (${s.tabela} #${s.chave})`,
+    });
+    conta("correções de envios anteriores");
+  }
   // Textos cortados no tamanho de cada campo do Mais (senão o Access recusa a gravação).
   for (const o of ops) {
     const lim = mais.limites?.[o.tabela];

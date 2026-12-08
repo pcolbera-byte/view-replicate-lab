@@ -16,6 +16,11 @@ export type BancoMais = {
   produtores: any[];
   /** Tamanho máximo (em caracteres) de cada campo de texto, por tabela. */
   limites: Record<string, Record<string, number>>;
+  /** Campos que o próprio Mais deixa vazios (na maioria dos registros recentes), por tabela. */
+  nulos: Record<string, string[]>;
+  /** Itens de auto e rateios (para corrigir o que envios anteriores gravaram). */
+  itensauto: any[];
+  rateio: any[];
   /** Senha do banco (o Mais Corret protege o .mdb com senha), para o executor abrir. */
   senha: string | null;
   /** Vínculos gravados pelos envios anteriores (tabela criada pelo próprio envio). */
@@ -41,8 +46,35 @@ export function lerBancoMaisDeBuffer(MDBReader: any, buf: unknown): BancoMais {
       if (c.type === "text" && c.size) l[c.name] = Math.max(1, Math.floor(c.size / 2));
     limites[n] = l;
   }
+  // O Access preenche os campos omitidos com o valor padrão (0, "N"...), mas o Mais grava
+  // vazio — e algumas listas do Mais não aceitam 0. Por isso o envio grava vazio nesses campos.
+  const nulos: Record<string, string[]> = {};
+  for (const n of [
+    "clientes",
+    "seg_pastas",
+    "seg_proposta",
+    "itensauto",
+    "parcelas",
+    "comissao_parcelas",
+    "comissao_rateio",
+    "telefonecliente",
+    "internetcliente",
+    "enderecocliente",
+    "seguradoras",
+  ]) {
+    if (!nomes.includes(n)) continue;
+    const tb = reader.getTable(n);
+    const rows: any[] = tb.getData().slice(-600);
+    if (!rows.length) continue;
+    nulos[n] = (tb.getColumnNames() as string[]).filter(
+      (c) => rows.filter((r) => r[c] == null).length / rows.length > 0.5,
+    );
+  }
   return {
     limites,
+    nulos,
+    itensauto: t("itensauto"),
+    rateio: t("comissao_rateio"),
     senha: senhaDoMdb(new Uint8Array(buf as ArrayLike<number>)),
     clientes: t("clientes"),
     fones: t("telefonecliente"),
