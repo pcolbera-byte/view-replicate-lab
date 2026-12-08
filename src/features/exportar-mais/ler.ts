@@ -14,6 +14,8 @@ export type BancoMais = {
   ramos: any[];
   seguradoras: any[];
   produtores: any[];
+  /** Tamanho máximo (em caracteres) de cada campo de texto, por tabela. */
+  limites: Record<string, Record<string, number>>;
   /** Senha do banco (o Mais Corret protege o .mdb com senha), para o executor abrir. */
   senha: string | null;
   /** Vínculos gravados pelos envios anteriores (tabela criada pelo próprio envio). */
@@ -26,7 +28,21 @@ export function lerBancoMaisDeBuffer(MDBReader: any, buf: unknown): BancoMais {
   if (!nomes.includes("clientes") || !nomes.includes("seg_proposta"))
     throw new Error("Este arquivo não parece ser o banco do Mais Corret.");
   const t = (n: string): any[] => (nomes.includes(n) ? reader.getTable(n).getData() : []);
+  const limites: Record<string, Record<string, number>> = {};
+  for (const n of nomes) {
+    if (n.startsWith("MSys")) continue;
+    const l: Record<string, number> = {};
+    for (const c of reader.getTable(n).getColumns() as {
+      name: string;
+      type: string;
+      size?: number;
+    }[])
+      // Jet 4 grava o tamanho do texto em bytes (2 por caractere).
+      if (c.type === "text" && c.size) l[c.name] = Math.max(1, Math.floor(c.size / 2));
+    limites[n] = l;
+  }
   return {
+    limites,
     senha: senhaDoMdb(new Uint8Array(buf as ArrayLike<number>)),
     clientes: t("clientes"),
     fones: t("telefonecliente"),

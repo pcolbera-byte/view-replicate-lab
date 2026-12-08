@@ -258,7 +258,7 @@ export function planejarEnvio(
     const pj = cl.tipo === "PJ";
     const doc = dig(cl.documento);
     const codcli = chaveDe(cliMais, cl.id);
-    const nome = up(cl.nome, 120);
+    const nome = up(cl.nome, mais.limites?.["clientes"]?.["nome"] ?? 60);
     if (codcli == null) {
       ops.push({
         op: "insert",
@@ -659,6 +659,14 @@ export function planejarEnvio(
   for (const o of ops)
     if (o.op === "insert")
       o.valores = Object.fromEntries(Object.entries(o.valores).filter(([, v]) => v !== null));
+  // Textos cortados no tamanho de cada campo do Mais (senão o Access recusa a gravação).
+  for (const o of ops) {
+    const lim = mais.limites?.[o.tabela];
+    if (!lim) continue;
+    for (const [k, v] of Object.entries(o.valores))
+      if (typeof v === "string" && lim[k] && v.length > lim[k])
+        o.valores[k] = v.slice(0, lim[k]).trimEnd();
+  }
 
   const max = (rows: any[], k: string) => rows.reduce((m, r) => Math.max(m, Number(r[k]) || 0), 0);
   return {
