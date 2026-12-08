@@ -90,7 +90,10 @@ if (-not $ops.Count) { exit 0 }
 
 # 5. Cópia de segurança
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$copia = [IO.Path]::Combine([IO.Path]::GetDirectoryName($banco), [IO.Path]::GetFileNameWithoutExtension($banco) + '.antes-corretix-' + $stamp + '.mdb')
+# (numa subpasta, para não confundir com o arquivo do Mais na hora de restaurar)
+$pastaCopias = Join-Path ([IO.Path]::GetDirectoryName($banco)) 'Corretix-copias'
+New-Item -ItemType Directory -Force -Path $pastaCopias | Out-Null
+$copia = Join-Path $pastaCopias ([IO.Path]::GetFileNameWithoutExtension($banco) + '-antes-' + $stamp + '.mdb')
 Copy-Item -LiteralPath $banco -Destination $copia
 Write-Host ('Cópia de segurança: ' + $copia)
 
@@ -204,11 +207,11 @@ try {
 $cn.Close()
 
 # 10. Registro e fim
-$arqLog = [IO.Path]::Combine([IO.Path]::GetDirectoryName($banco), 'corretix-envio-' + $stamp + '.log')
+$arqLog = Join-Path $pastaCopias ('corretix-envio-' + $stamp + '.log')
 [IO.File]::WriteAllLines($arqLog, $log, [Text.Encoding]::UTF8)
 New-Item -ItemType Directory -Force -Path $pasta | Out-Null
 [IO.File]::WriteAllText($lembrar, $banco, [Text.Encoding]::UTF8)
-$fim = 'Pronto! ' + $feitos + ' alteração(ões) gravada(s) no Mais Corret.'
+$fim = 'Pronto! ' + $feitos + ' alteração(ões) gravada(s) em:' + $nl + $banco + $nl + '(mesmo nome e extensão: se for a cópia do Mais, já pode usar Restaurar no Mais Corret)'
 if ($pulados) { $fim += $nl + $pulados + ' item(ns) já tinham sido enviados antes e foram pulados.' }
 $fim += $nl + $nl + 'Cópia de segurança: ' + $copia + $nl + 'Registro: ' + $arqLog
 Write-Host $fim -ForegroundColor Green
