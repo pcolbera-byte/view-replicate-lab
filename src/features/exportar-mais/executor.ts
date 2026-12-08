@@ -47,25 +47,43 @@ $pacote = $ser.DeserializeObject($json)
 if ($pacote['formato'] -ne 'corretix-para-mais') { Sair 'Este arquivo não é um envio do Corretix.' }
 $ops = @($pacote['ops'])
 
-# 2. Banco do Mais Corret (lembra o último usado)
+# 2. Banco do Mais Corret: o mesmo arquivo usado para gerar o envio no Corretix
+$nl = [Environment]::NewLine
+$nomeArq = [string]$pacote['arquivo']
+if (-not $nomeArq) { $nomeArq = 'Copiamaiscorret_bd.mdb' }
 $pasta = Join-Path $env:APPDATA 'Corretix'
 $lembrar = Join-Path $pasta 'banco-mais.txt'
-$banco = $null
+$candidato = $null
 if (Test-Path $lembrar) {
   $ult = (Get-Content $lembrar -Encoding UTF8 -TotalCount 1)
-  if ($ult -and (Test-Path $ult)) {
-    $r = Msg ("Gravar no banco do Mais Corret:" + [Environment]::NewLine + $ult + [Environment]::NewLine + [Environment]::NewLine + "Sim = usar este banco    Não = escolher outro") 'YesNoCancel' 'Question'
-    if ($r -eq 'Cancel') { exit 0 }
-    if ($r -eq 'Yes') { $banco = $ult }
-  }
+  if ($ult -and (Test-Path -LiteralPath $ult) -and ([IO.Path]::GetFileName($ult) -ieq $nomeArq)) { $candidato = $ult }
+}
+if (-not $candidato) {
+  $locais = @((Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads'), [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'))
+  $achados = foreach ($l in $locais) { if ($l -and (Test-Path -LiteralPath $l)) { Get-ChildItem -LiteralPath $l -Filter $nomeArq -File -ErrorAction SilentlyContinue } }
+  $mais = $achados | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if ($mais) { $candidato = $mais.FullName }
+}
+$banco = $null
+if ($candidato) {
+  $r = Msg ('O envio foi gerado a partir do arquivo "' + $nomeArq + '".' + $nl + $nl + 'Gravar neste arquivo?' + $nl + $candidato + $nl + $nl + 'Sim = gravar nele    Não = escolher outro') 'YesNoCancel' 'Question'
+  if ($r -eq 'Cancel') { exit 0 }
+  if ($r -eq 'Yes') { $banco = $candidato }
 }
 if (-not $banco) {
   $dlg = New-Object System.Windows.Forms.OpenFileDialog
-  $dlg.Title = 'Escolha o banco de dados do Mais Corret (.mdb)'
+  $dlg.Title = 'Escolha o arquivo "' + $nomeArq + '" (o mesmo usado no Corretix)'
   $dlg.Filter = 'Banco do Access (*.mdb)|*.mdb|Todos os arquivos (*.*)|*.*'
+  $dlg.FileName = $nomeArq
+  $dl = (Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads')
+  if (Test-Path -LiteralPath $dl) { $dlg.InitialDirectory = $dl }
   if ($dlg.ShowDialog() -ne 'OK') { exit 0 }
   $banco = $dlg.FileName
 }
+if ($banco -match 'Corretix-copias|antes-corretix') {
+  Sair ('Este arquivo é uma cópia de segurança feita pelo Corretix:' + $nl + $banco + $nl + $nl + 'Escolha o arquivo "' + $nomeArq + '".')
+}
+Write-Host ('Banco: ' + $banco)
 
 # 3. O Mais Corret precisa estar fechado
 while ((Test-Path ([IO.Path]::ChangeExtension($banco, '.ldb'))) -or (Test-Path ([IO.Path]::ChangeExtension($banco, '.laccdb')))) {
@@ -76,12 +94,11 @@ while ((Test-Path ([IO.Path]::ChangeExtension($banco, '.ldb'))) -or (Test-Path (
 }
 
 # 4. Confirmação
-$nl = [Environment]::NewLine
 $linhas = @()
 foreach ($k in $pacote['resumo'].Keys) { $linhas += ('  - ' + $k + ': ' + $pacote['resumo'][$k]) }
 if (-not $linhas.Count) { $linhas += '  (nada novo para enviar)' }
 $av = @($pacote['avisos'])
-$conf = 'Corretora: ' + $pacote['corretora'] + $nl + 'Gerado em: ' + $pacote['gerado_em'] + $nl + $nl + ($linhas -join $nl) + $nl
+$conf = 'Gravar em: ' + $banco + $nl + 'Corretora: ' + $pacote['corretora'] + $nl + 'Gerado em: ' + $pacote['gerado_em'] + $nl + $nl + ($linhas -join $nl) + $nl
 if ($av.Count) { $conf += $nl + 'Avisos:' + $nl + (($av | ForEach-Object { '  ! ' + $_ }) -join $nl) + $nl }
 $conf += $nl + 'Antes de gravar será feita uma cópia do banco. Continuar?'
 Write-Host $conf
@@ -127,7 +144,7 @@ $maxProp = Escalar 'SELECT MAX(chaveproposta) FROM seg_proposta'
 if ([DBNull]::Value.Equals($maxProp)) { $maxProp = 0 }
 if ([int]$maxProp -lt [int]$pacote['base']['maxProposta']) {
   $cn.Close()
-  Sair 'Este banco é diferente (ou mais antigo) do que o usado para gerar o envio. Gere o envio de novo no Corretix escolhendo este mesmo arquivo.'
+  Sair ('Este arquivo é mais antigo (ou diferente) do que o "' + $nomeArq + '" usado para gerar o envio no Corretix:' + $nl + $banco + $nl + $nl + 'Nada foi gravado. Escolha o mesmo arquivo usado no Corretix, ou gere o envio de novo escolhendo este arquivo.')
 }
 
 # 8. Tabela de vínculos Corretix <-> Mais (criada no primeiro envio)

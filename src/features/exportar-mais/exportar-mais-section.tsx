@@ -28,17 +28,22 @@ export function ExportarMaisSection() {
     setEtapa({ tipo: "lendo", arquivo: file.name });
     try {
       const banco = await lerBancoMais(file);
-      const pacote = planejarEnvio(banco, {
-        empresaId: ws.empresa.id,
-        empresaNome: ws.empresa.nome,
-        impostoComissao: impostoComissao(ws.empresa),
-        clientes: ws.clientes,
-        veiculos: ws.veiculos,
-        apolices: ws.apolices,
-        parcelas: ws.parcelas,
-        comissoes: ws.comissoes,
-        produtores: ws.produtores,
-      });
+      const pacote = planejarEnvio(
+        banco,
+        {
+          empresaId: ws.empresa.id,
+          empresaNome: ws.empresa.nome,
+          impostoComissao: impostoComissao(ws.empresa),
+          clientes: ws.clientes,
+          veiculos: ws.veiculos,
+          apolices: ws.apolices,
+          parcelas: ws.parcelas,
+          comissoes: ws.comissoes,
+          produtores: ws.produtores,
+        },
+        new Date(),
+        file.name,
+      );
       setEtapa({ tipo: "pronto", arquivo: file.name, pacote });
     } catch (e) {
       setEtapa({

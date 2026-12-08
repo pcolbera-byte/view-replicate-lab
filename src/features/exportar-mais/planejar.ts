@@ -44,6 +44,8 @@ export type Pacote = {
   corretora: string;
   /** Para conferir se o executor abriu o mesmo banco. */
   base: { maxCliente: number; maxProposta: number; clientes: number };
+  /** Nome do arquivo .mdb usado para gerar o envio (o executor procura por ele). */
+  arquivo: string;
   /** Senha do .mdb (lida do próprio arquivo), para o executor abrir o banco. */
   senha: string | null;
   resumo: Record<string, number>;
@@ -150,7 +152,12 @@ function motivoMais(obs: unknown): number {
 }
 
 // ---------------------------------------------------------------- planejamento
-export function planejarEnvio(mais: BancoMais, c: DadosCorretix, hoje = new Date()): Pacote {
+export function planejarEnvio(
+  mais: BancoMais,
+  c: DadosCorretix,
+  hoje = new Date(),
+  arquivo = "Copiamaiscorret_bd.mdb",
+): Pacote {
   const ops: Operacao[] = [];
   const avisos: string[] = [];
   const resumo: Record<string, number> = {};
@@ -664,6 +671,7 @@ export function planejarEnvio(mais: BancoMais, c: DadosCorretix, hoje = new Date
       maxProposta: max(mais.propostas, "chaveproposta"),
       clientes: mais.clientes.length,
     },
+    arquivo,
     senha: mais.senha,
     resumo,
     avisos,
