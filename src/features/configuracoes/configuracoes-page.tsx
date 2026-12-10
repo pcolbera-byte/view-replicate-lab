@@ -40,6 +40,7 @@ import { cn } from "@/lib/utils";
 import { impostoComissao } from "@/lib/domain";
 import { BaixaAutomaticaField } from "./baixa-automatica";
 import { DoisFatoresConta, DoisFatoresEquipe } from "@/features/seguranca/conta-2fa";
+import { AparelhosConta, InatividadeField } from "@/features/seguranca/aparelhos";
 import { ImportacaoSection } from "@/features/importacao/importacao-section";
 import { ExportarMaisSection } from "@/features/exportar-mais/exportar-mais-section";
 import { BackupSection } from "./backup-section";
@@ -136,6 +137,7 @@ export function ConfiguracoesPage({
             <>
               <ContaSection />
               <DoisFatoresConta />
+              <AparelhosConta />
             </>
           )}
           {tab === "assinatura" && <AssinaturaSection />}
@@ -695,6 +697,7 @@ function PreferenciasSection() {
         </Field>
         {"imposto_comissao" in ws.empresa && <ImpostoComissaoField />}
         {"baixa_automatica" in ws.empresa && <BaixaAutomaticaField />}
+        {"sessao_inatividade_min" in ws.empresa && <InatividadeField />}
         <div className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
           Notificações internas (sino no topo) avisam sobre: vencimentos em 7 dias, apólices
           vencidas sem renovação, follow-ups atrasados, parcelas em atraso e sinistros parados há

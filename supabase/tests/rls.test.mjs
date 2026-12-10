@@ -396,6 +396,15 @@ await db.query(`DELETE FROM auth.mfa_factors WHERE user_id=$1`, [admA]);
 ok((await nCli(admA)) === antes2fa && (await nCli(corA)) === antes2fa, 'sem 2FA tudo volta ao normal');
 ok(/antes de exigi-la/.test(await fails_(admA, `UPDATE empresas SET exigir_2fa=true WHERE id=$1`, [pa.empresa_id]) || ''), 'exigir 2FA só depois de entrar com o código');
 
+console.log('\n# Sessão e aparelhos');
+ok((await db.query(`SELECT sessao_inatividade_min FROM empresas WHERE id=$1`, [pa.empresa_id])).rows[0].sessao_inatividade_min === 240, 'sai sozinho após 4 h sem uso (padrão)');
+await as(admA, `UPDATE empresas SET sessao_inatividade_min=60 WHERE id=$1`, [pa.empresa_id]);
+ok((await db.query(`SELECT sessao_inatividade_min FROM empresas WHERE id=$1`, [pa.empresa_id])).rows[0].sessao_inatividade_min === 60, 'admin muda o tempo');
+ok(!!(await fails_(admA, `UPDATE empresas SET sessao_inatividade_min=5000 WHERE id=$1`, [pa.empresa_id])), 'tempo inválido recusado');
+await db.query(`INSERT INTO acessos_dispositivos(user_id, dispositivo, descricao) VALUES ($1,'d1','Chrome no Windows'), ($2,'d2','Safari no iPhone')`, [admA, admB]);
+ok((await as(admA, `SELECT dispositivo FROM acessos_dispositivos`)).rows.map((r) => r.dispositivo).join() === 'd1', 'cada um vê só os próprios aparelhos');
+ok(!!(await fails_(admA, `INSERT INTO acessos_dispositivos(user_id, dispositivo) VALUES ($1,'x')`, [admA])), 'usuário não grava aparelhos (só o servidor)');
+
 console.log('\n# Excluir minha conta');
 ok(/único administrador/.test(await fails_(admA, `SELECT excluir_minha_conta()`) || ''), 'único admin com outros usuários precisa promover alguém antes');
 const r1 = (await as(corA, `SELECT excluir_minha_conta() r`)).rows[0].r;

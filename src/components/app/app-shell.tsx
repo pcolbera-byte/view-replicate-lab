@@ -29,6 +29,7 @@ import { SignOutButton } from "./sign-out-button";
 import { AcessoGate, TesteBanner } from "@/features/assinatura/acesso";
 import { BackupLembrete, OfflineBanner } from "./avisos";
 import { BaixaAutomaticaRunner } from "@/features/configuracoes/baixa-automatica";
+import { SegurancaSessao } from "@/features/seguranca/sessao";
 import { NotificationBell } from "./notifications";
 import { MOBILE_TABS, navPara } from "./navigation";
 import { RecordForm } from "@/components/forms/record-form";
@@ -85,6 +86,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Header />
           <OfflineBanner />
           <BaixaAutomaticaRunner />
+          <SegurancaSessao />
           <TesteBanner />
           <BackupLembrete />
           <DemoBanner />

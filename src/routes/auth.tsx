@@ -36,6 +36,11 @@ function AuthPage() {
     if (new URLSearchParams(window.location.search).get("modo") === "cadastro") setMode("register");
     if (new URLSearchParams(window.location.search).get("conta") === "excluida")
       setNotice({ tone: "ok", text: "Sua conta foi excluída." });
+    if (new URLSearchParams(window.location.search).get("motivo") === "inatividade")
+      setNotice({
+        tone: "ok",
+        text: "Por segurança, você saiu automaticamente depois de um tempo sem usar o Corretix. Entre de novo.",
+      });
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) navigate({ to: "/dashboard", replace: true });
     });
