@@ -41,6 +41,7 @@ import type {
   Veiculo,
 } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
+import { bloqueioRefazerParcelas, refazerParcelas } from "@/lib/data/refazer-parcelas";
 
 const contactIcon: Record<string, typeof Phone> = {
   WhatsApp: MessageCircle,
@@ -415,6 +416,7 @@ export function InstallmentList({ apolice, items }: { apolice: Apolice; items: P
               );
             })}
           </div>
+          <RedoInstallments apolice={apolice} atual={sorted.length} />
         </>
       ) : (
         <EmptyState
@@ -422,6 +424,70 @@ export function InstallmentList({ apolice, items }: { apolice: Apolice; items: P
           subtitle={`Divida o prêmio de ${money(apolice.premio)} em ${apolice.parcelas_qtd || 1} parcela(s) mensais a partir de ${dateBR(apolice.inicio)}.`}
           action={<GenerateInstallments apolice={apolice} />}
         />
+      )}
+    </div>
+  );
+}
+
+/** Refaz parcelas e comissões previstas com outra quantidade (se nada foi pago/recebido). */
+function RedoInstallments({ apolice, atual }: { apolice: Apolice; atual: number }) {
+  const { ws, run, confirm } = useWorkspace();
+  const [aberto, setAberto] = useState(false);
+  const [n, setN] = useState(String(apolice.parcelas_qtd || atual));
+  if (!ws.isAdmin) return null;
+  const bloqueio = bloqueioRefazerParcelas(ws, apolice.id);
+  if (!aberto)
+    return (
+      <button
+        type="button"
+        onClick={() => setAberto(true)}
+        className="mt-3 text-xs font-semibold text-celeste hover:underline"
+        data-testid="refazer-parcelas-abrir"
+      >
+        Alterar a quantidade de parcelas
+      </button>
+    );
+  return (
+    <div className="mt-3 rounded-md border bg-muted/30 p-3">
+      {bloqueio ? (
+        <p className="text-xs text-muted-foreground">{bloqueio}</p>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm">Refazer em</span>
+          <input
+            type="number"
+            min={1}
+            max={24}
+            value={n}
+            onChange={(e) => setN(e.target.value)}
+            className="h-9 w-20 rounded-md border bg-background px-3 text-sm"
+            data-testid="refazer-parcelas-qtd"
+          />
+          <span className="text-sm">parcela(s)</span>
+          <Button
+            size="sm"
+            data-testid="refazer-parcelas"
+            onClick={async () => {
+              const q = Number(n);
+              const ok = await confirm({
+                title: `Refazer as parcelas em ${q}x?`,
+                description: `As ${atual} parcela(s) atuais e as comissões previstas serão apagadas e geradas de novo: ${money(apolice.premio)} em ${q}x a partir de ${dateBR(apolice.inicio)}.`,
+                confirmLabel: "Refazer parcelas",
+              });
+              if (!ok) return;
+              const feito = await run(
+                () => refazerParcelas(ws, apolice.id, q),
+                `Parcelas refeitas: ${q}x. Comissões previstas atualizadas.`,
+              );
+              if (feito) setAberto(false);
+            }}
+          >
+            Refazer
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setAberto(false)}>
+            Cancelar
+          </Button>
+        </div>
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Plus, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ import {
 import { cn } from "@/lib/utils";
 import { CAMPOS_RAMO, camposItens, grupoDoRamo, itensDoRamo, type ItemRamo } from "@/lib/ramos";
 import { ItensEditor, type LinhaItem } from "./itens-editor";
+import { bloqueioRefazerParcelas, refazerParcelas } from "@/lib/data/refazer-parcelas";
 import { numeroBR } from "@/lib/planilha/ler";
 
 /** Prefixo dos campos do ramo no formulário (gravados juntos em apolices.dados_ramo). */
@@ -148,7 +150,7 @@ function recalcularValores(next: FormValues, key: string) {
 }
 
 export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => void }) {
-  const { ws, get, run } = useWorkspace();
+  const { ws, get, run, confirm } = useWorkspace();
   const { table, id } = req;
   const existing = useMemo(
     () => (id ? (ws[table] as { id: string }[]).find((r) => r.id === id) : undefined),
@@ -563,7 +565,35 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
     if (ok) {
       req.onSaved?.(savedId);
       onClose();
+      if (table === "apolices" && id) void oferecerRefazerParcelas(id);
     }
+  }
+
+  /** Mudou quantidade de parcelas, prêmio ou início de uma apólice que já tem parcelas. */
+  async function oferecerRefazerParcelas(apoliceId: string) {
+    const antes = existing as Record<string, unknown> | undefined;
+    const parcelas = ws.parcelas.filter((p) => p.apolice_id === apoliceId);
+    if (!antes || !parcelas.length) return;
+    const qtd = Number(values["parcelas_qtd"] || 0) || parcelas.length;
+    const mudou =
+      qtd !== parcelas.length ||
+      ["premio", "inicio"].some((k) => String(antes[k] ?? "") !== String(values[k] ?? ""));
+    if (!mudou) return;
+    const bloqueio = bloqueioRefazerParcelas(ws, apoliceId);
+    if (bloqueio) {
+      toast.warning(`As parcelas não foram refeitas. ${bloqueio}`, { duration: 9000 });
+      return;
+    }
+    const resp = await confirm({
+      title: `Refazer as parcelas em ${qtd}x?`,
+      description: `A apólice tem ${parcelas.length} parcela(s) geradas com os dados antigos. As parcelas e as comissões previstas serão apagadas e geradas de novo com o prêmio, o início e a quantidade atuais.`,
+      confirmLabel: "Refazer parcelas",
+    });
+    if (!resp) return;
+    await run(
+      () => refazerParcelas(ws, apoliceId, qtd),
+      `Parcelas refeitas: ${qtd}x. Comissões previstas atualizadas.`,
+    );
   }
 
   async function remove() {
