@@ -17,6 +17,9 @@ CREATE SCHEMA auth; CREATE SCHEMA storage;
 GRANT USAGE ON SCHEMA public, auth, storage TO authenticated, anon;
 CREATE TABLE auth.users (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), email text, raw_user_meta_data jsonb DEFAULT '{}');
 CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true),'')::uuid $$;
+CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SELECT COALESCE(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb) $$;
+GRANT EXECUTE ON FUNCTION auth.jwt() TO authenticated, anon;
+CREATE TABLE auth.mfa_factors (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid NOT NULL, friendly_name text, factor_type text DEFAULT 'totp', status text NOT NULL DEFAULT 'unverified', secret text, created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now());
 GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated, anon;
 CREATE TABLE storage.buckets (id text PRIMARY KEY, name text, public boolean);
 CREATE TABLE storage.objects (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), bucket_id text, name text, owner uuid);
@@ -37,8 +40,8 @@ async function signup(email, meta = {}) {
   const r = await db.query(`INSERT INTO auth.users(email, raw_user_meta_data) VALUES ($1,$2) RETURNING id`, [email, meta]);
   return r.rows[0].id;
 }
-async function as(uid, sql, params = []) {
-  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub','${uid}',false); SET ROLE authenticated;`);
+async function as(uid, sql, params = [], aal = 'aal1') {
+  await db.exec(`RESET ROLE; SELECT set_config('request.jwt.claim.sub','${uid}',false); SELECT set_config('request.jwt.claims','{"aal":"${aal}"}',false); SET ROLE authenticated;`);
   try { return await db.query(sql, params); } finally { await db.exec('RESET ROLE'); }
 }
 async function fails_(uid, sql, params = []) { try { await as(uid, sql, params); return null; } catch (e) { return e.message; } }
@@ -336,6 +339,62 @@ ok(!!(await fails_(dono, `DELETE FROM dono_acessos`)), 'dono não apaga o regist
 ok(/não pode ser alterado/.test(await fails_db(`DELETE FROM dono_acessos`) || ''), 'nem o administrador do banco apaga o registro');
 ok(/não pode ser alterado/.test(await fails_db(`UPDATE dono_acessos SET acao='x'`) || ''), 'nem altera o registro');
 ok(/não pode ser alterado/.test(await fails_db(`TRUNCATE dono_acessos`) || ''), 'nem esvazia o registro');
+
+console.log('\n# Comissão antecipada');
+const apAnt = (await as(admA, `INSERT INTO apolices(empresa_id,cliente_id,seguradora,numero,inicio,vencimento,premio,premio_liquido,comissao_percentual,parcelas_qtd,comissao_forma) VALUES ($1,$2,'Allianz','ANT-1','2026-03-01','2027-03-01',1200,1000,20,4,'Antecipada') RETURNING id`, [pa.empresa_id, c])).rows[0].id;
+await as(admA, `SELECT gerar_parcelas($1)`, [apAnt]);
+let kAnt = (await as(admA, `SELECT parcela, valor, data_prevista::text d, observacoes FROM comissoes WHERE apolice_id=$1`, [apAnt])).rows;
+ok((await as(admA, `SELECT count(*)::int n FROM parcelas WHERE apolice_id=$1`, [apAnt])).rows[0].n === 4, 'antecipada: 4 parcelas do prêmio');
+ok(kAnt.length === 1 && Number(kAnt[0].valor) === 200 && kAnt[0].d === '2026-03-31' && /antecipada/i.test(kAnt[0].observacoes), 'antecipada: uma comissão com o total, 30 dias após o início');
+await as(admA, `UPDATE apolices SET premio_liquido=1500 WHERE id=$1`, [apAnt]);
+await as(admA, `SELECT recalcular_comissoes($1)`, [apAnt]);
+kAnt = (await as(admA, `SELECT valor FROM comissoes WHERE apolice_id=$1`, [apAnt])).rows;
+ok(kAnt.length === 1 && Number(kAnt[0].valor) === 300, 'antecipada: recalcular mantém uma só, com o total novo');
+ok(!!(await fails_(admA, `UPDATE apolices SET comissao_forma='Mensal' WHERE id=$1`, [apAnt])), 'forma de comissão inválida é recusada');
+ok((await db.query(`SELECT comissao_antecipada FROM seguradoras LIMIT 1`)).rows.every((r) => r.comissao_antecipada === false), 'seguradoras: antecipada desligada por padrão');
+
+console.log('\n# Baixa automática no vencimento');
+const apCart = (await as(admA, `INSERT INTO apolices(empresa_id,cliente_id,seguradora,numero,inicio,vencimento,premio,comissao_percentual,parcelas_qtd,forma_pagamento) VALUES ($1,$2,'Porto','CART',current_date - 70,current_date + 295,400,10,4,'Cartão de crédito') RETURNING id`, [pa.empresa_id, c])).rows[0].id;
+const apBol = (await as(admA, `INSERT INTO apolices(empresa_id,cliente_id,seguradora,numero,inicio,vencimento,premio,comissao_percentual,parcelas_qtd,forma_pagamento) VALUES ($1,$2,'Porto','BOL',current_date - 70,current_date + 295,400,10,4,'Boleto') RETURNING id`, [pa.empresa_id, c])).rows[0].id;
+await as(admA, `SELECT gerar_parcelas($1)`, [apCart]); await as(admA, `SELECT gerar_parcelas($1)`, [apBol]);
+const pagas = async (id) => (await as(admA, `SELECT count(*) FILTER (WHERE status='Pago')::int n, min(data_pagamento::text) FILTER (WHERE status='Pago') d, count(*) FILTER (WHERE status='Pago' AND observacoes LIKE '%automática%')::int obs FROM parcelas WHERE apolice_id=$1`, [id])).rows[0];
+ok((await as(admA, `SELECT baixar_parcelas_vencidas() n`)).rows[0].n === 0, 'desligada: não baixa nada');
+ok(!!(await fails_(admA, `UPDATE empresas SET baixa_automatica='sempre' WHERE id=$1`, [pa.empresa_id])), 'opção inválida recusada');
+ok(!!(await fails_(corA, `UPDATE empresas SET baixa_automatica='todas' WHERE id=$1`, [pa.empresa_id])) || (await db.query(`SELECT baixa_automatica FROM empresas WHERE id=$1`, [pa.empresa_id])).rows[0].baixa_automatica === 'desligada', 'corretor não muda a configuração');
+await as(admA, `UPDATE empresas SET baixa_automatica='cartao_debito' WHERE id=$1`, [pa.empresa_id]);
+await as(corA, `SELECT baixar_parcelas_vencidas()`);
+let pcA = await pagas(apCart), pbo = await pagas(apBol);
+ok(pcA.n === 3 && pbo.n === 0 && pcA.obs === 3, `cartão/débito: baixa as 3 vencidas do cartão e nenhuma do boleto (${pcA.n}/${pbo.n})`);
+ok(pcA.d === (await db.query(`SELECT (current_date - 70)::text d`)).rows[0].d, 'data do pagamento = vencimento');
+await as(admA, `UPDATE empresas SET baixa_automatica='todas' WHERE id=$1`, [pa.empresa_id]);
+await as(admA, `SELECT baixar_parcelas_vencidas()`);
+pbo = await pagas(apBol);
+ok(pbo.n === 3, 'todas: baixa também o boleto, só as vencidas');
+ok((await as(admB, `SELECT baixar_parcelas_vencidas() n`)).rows[0].n === 0 && (await pagas(apCart)).n === 3, 'outra corretora não baixa parcelas de A');
+await as(admA, `UPDATE empresas SET baixa_automatica='desligada' WHERE id=$1`, [pa.empresa_id]);
+
+console.log('\n# Verificação em duas etapas');
+const nCli = async (uid, aal) => (await as(uid, `SELECT count(*)::int n FROM clientes`, [], aal)).rows[0].n;
+const antes2fa = await nCli(admA);
+await db.query(`INSERT INTO auth.mfa_factors(user_id, status) VALUES ($1, 'unverified')`, [admA]);
+ok((await nCli(admA)) === antes2fa, 'fator ainda não confirmado não muda nada');
+await db.query(`UPDATE auth.mfa_factors SET status='verified' WHERE user_id=$1`, [admA]);
+ok((await nCli(admA)) === 0, 'com 2FA ativa, só a senha não vê os dados');
+ok(!!(await fails_(admA, `INSERT INTO clientes(empresa_id,nome) VALUES ($1,'x')`, [pa.empresa_id])), 'só a senha também não grava');
+ok((await nCli(admA, 'aal2')) === antes2fa, 'depois do código (aal2) vê tudo');
+ok((await nCli(corA)) === antes2fa, 'outros usuários da corretora seguem normais');
+ok((await as(admA, `SELECT * FROM equipe_2fa()`, [], 'aal2')).rows.some((r) => r.user_id === admA && r.ativa) && (await as(corA, `SELECT * FROM equipe_2fa()`)).rows.length === 0, 'equipe_2fa: só o admin vê quem ativou');
+let sit = (await as(admA, `SELECT situacao_2fa() s`)).rows[0].s;
+ok(sit.ativa === true && sit.exigida === false && sit.aal === 'aal1', 'situacao_2fa informa ativa e nível da sessão');
+await as(admA, `UPDATE empresas SET exigir_2fa=true WHERE id=$1`, [pa.empresa_id], 'aal2');
+ok((await nCli(corA)) === 0, 'corretora exige 2FA: usuário sem 2FA fica sem acesso');
+sit = (await as(corA, `SELECT situacao_2fa() s`)).rows[0].s;
+ok(sit.ativa === false && sit.exigida === true, 'situacao_2fa informa que é exigida');
+ok((await nCli(admB)) > 0, 'outras corretoras não são afetadas');
+await as(admA, `UPDATE empresas SET exigir_2fa=false WHERE id=$1`, [pa.empresa_id], 'aal2');
+await db.query(`DELETE FROM auth.mfa_factors WHERE user_id=$1`, [admA]);
+ok((await nCli(admA)) === antes2fa && (await nCli(corA)) === antes2fa, 'sem 2FA tudo volta ao normal');
+ok(/antes de exigi-la/.test(await fails_(admA, `UPDATE empresas SET exigir_2fa=true WHERE id=$1`, [pa.empresa_id]) || ''), 'exigir 2FA só depois de entrar com o código');
 
 console.log('\n# Excluir minha conta');
 ok(/único administrador/.test(await fails_(admA, `SELECT excluir_minha_conta()`) || ''), 'único admin com outros usuários precisa promover alguém antes');

@@ -176,6 +176,9 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
     }
     if (table === "apolices" && merged["seguradora_id"] == null && merged["seguradora"])
       merged["seguradora_id"] = OTHER;
+    // Comissão antecipada: padrão da seguradora nas apólices novas.
+    if (table === "apolices" && !existing && ws.temComissaoForma && !merged["comissao_forma"])
+      merged["comissao_forma"] = formaDaSeguradora(merged["seguradora_id"]);
     // Produtor padrão: o vinculado ao usuário ou, na falta, a própria corretora.
     if (
       ws.temProdutores &&
@@ -216,6 +219,13 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
 
+  function formaDaSeguradora(segId: unknown): string {
+    const s = typeof segId === "string" ? get.seguradora(segId) : undefined;
+    return (s as { comissao_antecipada?: boolean } | undefined)?.comissao_antecipada
+      ? "Antecipada"
+      : "Parcelada";
+  }
+
   const set = (key: string, value: FormValues[string]) => {
     setValues((prev) => {
       const next = { ...prev, [key]: value };
@@ -233,6 +243,8 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
           next["vencimento"] = addYears(value, 1);
       }
       if (table === "apolices" && VALORES.has(key)) recalcularValores(next, key);
+      if (table === "apolices" && key === "seguradora_id" && !id && ws.temComissaoForma)
+        next["comissao_forma"] = formaDaSeguradora(value);
       // Cancelada ou encerrada sem renovar: a renovação passa a "Não renovada" (pede o motivo).
       if (
         table === "apolices" &&
@@ -312,7 +324,8 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
         // Antes da migração de produtores, esses campos não existem no banco.
         (ws.temProdutores ||
           (f.type !== "produtor" && f.type !== "rateio" && f.key !== "usuario_id")) &&
-        (ws.temPremioLiquido || table !== "apolices" || !PREMIO_LIQ_CAMPOS.has(f.key)),
+        (ws.temPremioLiquido || table !== "apolices" || !PREMIO_LIQ_CAMPOS.has(f.key)) &&
+        (ws.temComissaoForma || (f.key !== "comissao_forma" && f.key !== "comissao_antecipada")),
     )
     .map((f) =>
       table === "apolices" && f.key === "iof"
@@ -577,7 +590,9 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
     const qtd = Number(values["parcelas_qtd"] || 0) || parcelas.length;
     const mudou =
       qtd !== parcelas.length ||
-      ["premio", "inicio"].some((k) => String(antes[k] ?? "") !== String(values[k] ?? ""));
+      ["premio", "inicio", "comissao_forma"].some(
+        (k) => k in antes && String(antes[k] ?? "") !== String(values[k] ?? ""),
+      );
     if (!mudou) return;
     const bloqueio = bloqueioRefazerParcelas(ws, apoliceId);
     if (bloqueio) {

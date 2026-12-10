@@ -75,6 +75,8 @@ export type Workspace = {
   temEndossoDetalhe: boolean;
   /** Prêmio líquido, IOF, adicional e custo na apólice (migração 20261013230000_premio_liquido). */
   temPremioLiquido: boolean;
+  /** Comissão antecipada, baixa automática e 2FA (migração de 10/12/2026). */
+  temComissaoForma: boolean;
   /** Assinatura da corretora (null antes da migração de assinaturas: acesso liberado). */
   assinatura: Assinatura | null;
   /** Dono da plataforma (vê o painel com todas as corretoras). */
@@ -208,6 +210,10 @@ export async function loadWorkspace(): Promise<Workspace> {
     .select("premio_liquido")
     .limit(1)
     .then(({ error }) => !error);
+  const temComissaoForma = await untyped("apolices")
+    .select("comissao_forma")
+    .limit(1)
+    .then(({ error }) => !error);
   const temEndossoDetalhe =
     endossos !== null &&
     (await untyped("endossos")
@@ -248,6 +254,7 @@ export async function loadWorkspace(): Promise<Workspace> {
     temOperacao: endossos !== null,
     temEndossoDetalhe,
     temPremioLiquido,
+    temComissaoForma,
     assinatura,
     souDono: souDono === true,
   };

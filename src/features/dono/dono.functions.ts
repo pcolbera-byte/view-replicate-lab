@@ -34,7 +34,13 @@ type Admin = Awaited<typeof import("@/integrations/supabase/client.server")>["su
 const tabela = (adm: Admin, nome: string) => adm.from(nome as "profiles");
 
 /** Só o dono (marcado no banco, ou a conta do proprietário com e-mail confirmado). */
-async function conferirDono(adm: Admin, userId: string) {
+async function conferirDono(adm: Admin, userId: string, claims?: unknown) {
+  // Com a verificação em duas etapas ativa, o painel só abre depois do código (sessão aal2).
+  const aal = (claims as { aal?: string } | undefined)?.aal ?? "aal1";
+  if (aal !== "aal2") {
+    const { data: f } = await adm.auth.admin.mfa.listFactors({ userId });
+    if (f?.factors?.some((x) => x.status === "verified")) return false;
+  }
   const { data } = await tabela(adm, "plataforma_donos")
     .select("user_id")
     .eq("user_id" as never, userId as never)
@@ -115,7 +121,7 @@ export const listarCorretoras = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
-    if (!(await conferirDono(adm, context.userId)))
+    if (!(await conferirDono(adm, context.userId, context.claims)))
       throw new Error("Acesso restrito ao dono da plataforma.");
 
     const [emp, ass, prof, roles, usuarios] = await Promise.all([
@@ -235,7 +241,7 @@ export const listarAcessosDono = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
-    if (!(await conferirDono(adm, context.userId)))
+    if (!(await conferirDono(adm, context.userId, context.claims)))
       throw new Error("Acesso restrito ao dono da plataforma.");
     const { data, error } = await tabela(adm, "dono_acessos")
       .select("id, email, acao, corretora_id, detalhes, created_at")
@@ -253,7 +259,7 @@ export const registrarExportacao = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
-    if (!(await conferirDono(adm, context.userId))) return { ok: false };
+    if (!(await conferirDono(adm, context.userId, context.claims))) return { ok: false };
     await registrar(adm, context.userId, "exportar_lista");
     return { ok: true };
   });

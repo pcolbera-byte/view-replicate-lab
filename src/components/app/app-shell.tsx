@@ -28,6 +28,7 @@ import { GlobalSearch } from "./global-search";
 import { SignOutButton } from "./sign-out-button";
 import { AcessoGate, TesteBanner } from "@/features/assinatura/acesso";
 import { BackupLembrete, OfflineBanner } from "./avisos";
+import { BaixaAutomaticaRunner } from "@/features/configuracoes/baixa-automatica";
 import { NotificationBell } from "./notifications";
 import { MOBILE_TABS, navPara } from "./navigation";
 import { RecordForm } from "@/components/forms/record-form";
@@ -83,6 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="min-w-0 flex-1">
           <Header />
           <OfflineBanner />
+          <BaixaAutomaticaRunner />
           <TesteBanner />
           <BackupLembrete />
           <DemoBanner />

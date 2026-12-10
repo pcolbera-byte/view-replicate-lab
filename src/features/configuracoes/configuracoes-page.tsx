@@ -38,6 +38,8 @@ import { dateBR, fillTemplate, maskDocument, maskPhone } from "@/lib/format";
 import { validateDocument, validateEmail } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import { impostoComissao } from "@/lib/domain";
+import { BaixaAutomaticaField } from "./baixa-automatica";
+import { DoisFatoresConta, DoisFatoresEquipe } from "@/features/seguranca/conta-2fa";
 import { ImportacaoSection } from "@/features/importacao/importacao-section";
 import { ExportarMaisSection } from "@/features/exportar-mais/exportar-mais-section";
 import { BackupSection } from "./backup-section";
@@ -120,12 +122,22 @@ export function ConfiguracoesPage({
         </nav>
         <div className="min-w-0">
           {tab === "empresa" && <EmpresaSection />}
-          {tab === "usuarios" && <UsuariosSection />}
+          {tab === "usuarios" && (
+            <>
+              <UsuariosSection />
+              <DoisFatoresEquipe />
+            </>
+          )}
           {tab === "produtores" && <ProdutoresSection />}
           {tab === "mensagens" && <MensagensSection />}
           {tab === "seguradoras" && <SeguradorasSection />}
           {tab === "preferencias" && <PreferenciasSection />}
-          {tab === "conta" && <ContaSection />}
+          {tab === "conta" && (
+            <>
+              <ContaSection />
+              <DoisFatoresConta />
+            </>
+          )}
           {tab === "assinatura" && <AssinaturaSection />}
           {tab === "privacidade" && <PrivacidadeSection />}
           {tab === "backup" && ws.isAdmin && <BackupSection />}
@@ -304,10 +316,7 @@ function EmpresaSection() {
             onEnviar={async (file) => {
               const caminho = await enviarLogoEmpresa(file, e.id);
               setV((cur) => ({ ...cur, logo_url: caminho }));
-              await run(
-                () => updateFields("empresas", e.id, { logo_url: caminho }),
-                "Logo salvo.",
-              );
+              await run(() => updateFields("empresas", e.id, { logo_url: caminho }), "Logo salvo.");
             }}
           />
         </Field>
@@ -685,6 +694,7 @@ function PreferenciasSection() {
           </span>
         </Field>
         {"imposto_comissao" in ws.empresa && <ImpostoComissaoField />}
+        {"baixa_automatica" in ws.empresa && <BaixaAutomaticaField />}
         <div className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
           Notificações internas (sino no topo) avisam sobre: vencimentos em 7 dias, apólices
           vencidas sem renovação, follow-ups atrasados, parcelas em atraso e sinistros parados há

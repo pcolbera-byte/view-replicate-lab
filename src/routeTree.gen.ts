@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as DoisFatoresRouteImport } from './routes/dois-fatores'
 import { Route as ExcluirContaRouteImport } from './routes/excluir-conta'
 import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as RedefinirSenhaRouteImport } from './routes/redefinir-senha'
@@ -43,6 +44,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DoisFatoresRoute = DoisFatoresRouteImport.update({
+  id: '/dois-fatores',
+  path: '/dois-fatores',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExcluirContaRoute = ExcluirContaRouteImport.update({
@@ -141,6 +147,7 @@ const AuthenticatedClientesIdRoute = AuthenticatedClientesIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/dois-fatores': typeof DoisFatoresRoute
   '/excluir-conta': typeof ExcluirContaRoute
   '/privacidade': typeof PrivacidadeRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
@@ -163,6 +170,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
+  '/dois-fatores': typeof DoisFatoresRoute
   '/excluir-conta': typeof ExcluirContaRoute
   '/privacidade': typeof PrivacidadeRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
@@ -187,6 +195,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
+  '/dois-fatores': typeof DoisFatoresRoute
   '/excluir-conta': typeof ExcluirContaRoute
   '/privacidade': typeof PrivacidadeRoute
   '/redefinir-senha': typeof RedefinirSenhaRoute
@@ -211,6 +220,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/auth'
+    | '/dois-fatores'
     | '/excluir-conta'
     | '/privacidade'
     | '/redefinir-senha'
@@ -233,6 +243,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/auth'
+    | '/dois-fatores'
     | '/excluir-conta'
     | '/privacidade'
     | '/redefinir-senha'
@@ -256,6 +267,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/auth'
+    | '/dois-fatores'
     | '/excluir-conta'
     | '/privacidade'
     | '/redefinir-senha'
@@ -280,6 +292,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
+  DoisFatoresRoute: typeof DoisFatoresRoute
   ExcluirContaRoute: typeof ExcluirContaRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   RedefinirSenhaRoute: typeof RedefinirSenhaRoute
@@ -308,6 +321,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/dois-fatores': {
+      id: '/dois-fatores'
+      path: '/dois-fatores'
+      fullPath: '/dois-fatores'
+      preLoaderRoute: typeof DoisFatoresRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/excluir-conta': {
@@ -478,6 +498,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
+  DoisFatoresRoute: DoisFatoresRoute,
   ExcluirContaRoute: ExcluirContaRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   RedefinirSenhaRoute: RedefinirSenhaRoute,

@@ -18,6 +18,8 @@ export function descreverAcessoDono(acao: string, detalhes: unknown): string {
       return "Isentou a assinatura";
     case "assinatura_remover_isencao":
       return "Removeu a isenção da assinatura";
+    case "remover_2fa":
+      return "Removeu a verificação em duas etapas de um usuário (a pedido da corretora)";
     default:
       return acao;
   }

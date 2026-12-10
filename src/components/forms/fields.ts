@@ -143,6 +143,12 @@ export const FORM_FIELDS: Record<FormTable, Field[]> = {
     { key: "nome", label: "Nome", required: true, wide: true },
     { key: "cnpj", label: "CNPJ", type: "document" },
     { key: "ativo", label: "Ativa", type: "checkbox" },
+    {
+      key: "comissao_antecipada",
+      label: "Paga a comissão antecipada (integral no 1º mês)",
+      type: "checkbox",
+      wide: true,
+    },
   ],
   apolices: [
     { key: "cliente_id", label: "Cliente", type: "cliente", required: true, wide: true },
@@ -202,6 +208,13 @@ export const FORM_FIELDS: Record<FormTable, Field[]> = {
       label: "Comissão (R$)",
       type: "money",
       hint: "Deixe vazio para calcular pelo percentual",
+    },
+    {
+      key: "comissao_forma",
+      label: "Recebimento da comissão",
+      type: "select",
+      options: ["Parcelada", "Antecipada"],
+      hint: "Antecipada: a seguradora paga a comissão inteira no 1º mês. Parcelada: acompanha as parcelas.",
     },
     {
       key: "_rateio",

@@ -26,6 +26,9 @@ export function useRenewalActions() {
         premio: a.premio,
         franquia: a.franquia,
         comissao_percentual: a.comissao_percentual,
+        ...("comissao_forma" in a
+          ? { comissao_forma: (a as { comissao_forma?: string }).comissao_forma }
+          : {}),
         forma_pagamento: a.forma_pagamento,
         parcelas_qtd: a.parcelas_qtd ?? 1,
         responsavel_id: a.responsavel_id ?? ws.userId,

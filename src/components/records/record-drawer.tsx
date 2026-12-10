@@ -575,6 +575,14 @@ function PolicyDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                       : null,
                   ],
                   ["Comissão total", money(commissionOf(a, impostoComissao(ws.empresa)))],
+                  [
+                    "Recebimento",
+                    (a as { comissao_forma?: string }).comissao_forma === "Antecipada"
+                      ? "Antecipada (integral no 1º mês)"
+                      : (a as { comissao_forma?: string }).comissao_forma
+                        ? "Parcelada (acompanha as parcelas)"
+                        : null,
+                  ],
                 ]}
               />
               {get.rateio(a.id).length > 0 && (
