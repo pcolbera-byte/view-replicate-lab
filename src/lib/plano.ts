@@ -3,7 +3,7 @@
 export const PLANO = {
   nome: "Corretix Completo",
   /** Valor mensal em reais. */
-  valor: 39.9,
+  valor: 79.99,
   testeDias: 14,
   /** Dias de tolerância após a data paga, antes de bloquear (cartão recusado, por exemplo). */
   toleranciaDias: 5,
