@@ -221,7 +221,7 @@ export const FORM_FIELDS: Record<FormTable, Field[]> = {
       label: "Rateio da comissão entre produtores",
       type: "rateio",
       wide: true,
-      hint: "Opcional. Como no Mais Corret: divide a comissão entre dois ou mais produtores.",
+      hint: "Opcional: divide a comissão entre dois ou mais produtores.",
     },
     { key: "_renovacao", label: "Renovação", type: "section", show: (v) => !!v["id"] },
     {

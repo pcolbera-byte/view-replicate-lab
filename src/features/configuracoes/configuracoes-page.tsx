@@ -67,6 +67,7 @@ const TABS: {
   label: string;
   icon: typeof Building2;
   admin?: boolean | undefined;
+  dono?: boolean | undefined;
 }[] = [
   { key: "empresa", label: "Empresa", icon: Building2 },
   { key: "usuarios", label: "Usuários", icon: UsersRound },
@@ -78,7 +79,8 @@ const TABS: {
   { key: "assinatura", label: "Assinatura", icon: CreditCard },
   { key: "privacidade", label: "Segurança e privacidade", icon: LockKeyhole },
   { key: "backup", label: "Backup", icon: DatabaseBackup, admin: true },
-  { key: "importar", label: "Importar dados", icon: Upload, admin: true },
+  // Importação do Mais Corret: uso exclusivo do dono da plataforma (Prev Plus).
+  { key: "importar", label: "Mais Corret", icon: Upload, admin: true, dono: true },
   { key: "demo", label: "Dados de demonstração", icon: Database, admin: true },
 ];
 
@@ -90,7 +92,7 @@ export function ConfiguracoesPage({
   onTab: (t: SettingsTab) => void;
 }) {
   const { ws } = useWorkspace();
-  const tabs = TABS.filter((t) => !t.admin || ws.isAdmin);
+  const tabs = TABS.filter((t) => (!t.admin || ws.isAdmin) && (!t.dono || ws.souDono));
   return (
     <>
       <PageHeader
@@ -143,7 +145,7 @@ export function ConfiguracoesPage({
           {tab === "assinatura" && <AssinaturaSection />}
           {tab === "privacidade" && <PrivacidadeSection />}
           {tab === "backup" && ws.isAdmin && <BackupSection />}
-          {tab === "importar" && ws.isAdmin && <ImportacaoSection />}
+          {tab === "importar" && ws.souDono && <ImportacaoSection />}
           {tab === "importar" && ws.souDono && <ExportarMaisSection />}
           {tab === "demo" && ws.isAdmin && <DemoSection />}
         </div>

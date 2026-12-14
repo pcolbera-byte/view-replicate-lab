@@ -53,7 +53,7 @@ export function ProdutoresSection() {
     <Card>
       <CardHeader
         title="Produtores"
-        subtitle="Quem traz o cliente e divide a comissão, como no Mais Corret. Vincule um produtor a um usuário para que ele veja as próprias comissões."
+        subtitle="Quem traz o cliente e divide a comissão. Vincule um produtor a um usuário para que ele veja as próprias comissões."
         action={
           ws.isAdmin && (
             <Button size="sm" onClick={() => openForm({ table: "produtores" })}>
@@ -107,7 +107,7 @@ export function ProdutoresSection() {
           title="Nenhum produtor cadastrado"
           subtitle={
             ws.isAdmin
-              ? "Cadastre a corretora e os produtores, ou importe do Mais Corret."
+              ? "Cadastre a corretora e os produtores."
               : "Peça ao administrador para cadastrar."
           }
         />

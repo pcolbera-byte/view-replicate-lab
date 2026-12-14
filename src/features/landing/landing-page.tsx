@@ -4,7 +4,6 @@ import {
   ArrowRight,
   BellRing,
   Check,
-  FileSpreadsheet,
   MessageCircle,
   PieChart,
   RefreshCw,
@@ -36,7 +35,7 @@ const RECURSOS = [
     icon: Wallet,
     titulo: "Parcelas e comissões",
     texto:
-      "Comissões previstas e recebidas por mês, com rateio entre produtores como no Mais Corret.",
+      "Comissões previstas e recebidas por mês, conferência com a seguradora e rateio entre produtores.",
   },
   {
     icon: UsersRound,
@@ -59,10 +58,6 @@ const FAQ = [
   [
     "Preciso cadastrar cartão para testar?",
     `Não. São ${PLANO.testeDias} dias grátis com tudo liberado. Se gostar, assine pelo site.`,
-  ],
-  [
-    "Consigo trazer minha base do Mais Corret?",
-    "Sim. Envie o arquivo .mdb e o sistema importa clientes, veículos, apólices, renovações, produtores e comissões.",
   ],
   ["Posso cancelar quando quiser?", "Pode. Sem multa: o acesso segue até o fim do mês já pago."],
   [
@@ -173,24 +168,6 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="border-y bg-card">
-        <div className="mx-auto flex max-w-6xl flex-col items-start gap-6 px-4 py-12 sm:px-6 md:flex-row md:items-center">
-          <span className="grid size-14 shrink-0 place-items-center rounded-xl bg-secondary text-celeste">
-            <FileSpreadsheet size={26} />
-          </span>
-          <div className="flex-1">
-            <h2 className="font-display text-2xl font-bold">Vem do Mais Corret?</h2>
-            <p className="mt-1 text-muted-foreground">
-              Importe a base inteira pelo próprio navegador: clientes, veículos, apólices com o
-              histórico de renovações, produtores e rateio de comissão. Pode repetir sem duplicar.
-            </p>
-          </div>
-          <Button asChild variant="outline">
-            <a href="/auth?modo=cadastro">Começar agora</a>
-          </Button>
-        </div>
-      </section>
-
       <section id="preco" className="mx-auto max-w-6xl scroll-mt-8 px-4 py-20 sm:px-6">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-2">
           <div>
@@ -216,7 +193,7 @@ export function LandingPage() {
                 "Clientes, veículos e apólices ilimitados",
                 "Renovações, parcelas, sinistros e comissões",
                 "Produtores com rateio de comissão",
-                "Importação do Mais Corret",
+                "Relatórios em PDF e Excel",
                 "App para Android e iPhone",
                 "Usuários da equipe com permissões",
               ].map((t) => (

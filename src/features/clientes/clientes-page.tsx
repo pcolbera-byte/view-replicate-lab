@@ -212,13 +212,13 @@ export function ClientesPage() {
             subtitle={
               q
                 ? "Tente outra busca."
-                : ws.clientes.length === 0 && ws.isAdmin
+                : ws.clientes.length === 0 && ws.souDono
                   ? "Traga a carteira do sistema antigo ou cadastre o primeiro cliente."
                   : "Cadastre clientes ou converta leads vendidos."
             }
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                {!q && ws.clientes.length === 0 && ws.isAdmin && (
+                {!q && ws.clientes.length === 0 && ws.souDono && (
                   <Button size="sm" asChild>
                     <Link to="/configuracoes" search={{ aba: "importar" }}>
                       <Upload /> Importar do Mais Corret
@@ -227,7 +227,7 @@ export function ClientesPage() {
                 )}
                 <Button
                   size="sm"
-                  variant={ws.clientes.length === 0 && ws.isAdmin ? "outline" : "default"}
+                  variant={ws.clientes.length === 0 && ws.souDono ? "outline" : "default"}
                   onClick={() => openForm({ table: "clientes" })}
                 >
                   <Plus /> Novo cliente
