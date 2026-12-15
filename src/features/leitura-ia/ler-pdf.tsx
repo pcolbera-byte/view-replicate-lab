@@ -48,7 +48,7 @@ export function LerPdfButton({ variant = "outline" }: { variant?: "outline" | "d
   );
 }
 
-function LerPdfDialog({ onClose }: { onClose: () => void }) {
+export function LerPdfDialog({ onClose }: { onClose: () => void }) {
   const { ws, openForm, openRecord, run, get } = useWorkspace();
   const [etapa, setEtapa] = useState<Etapa>({ tipo: "escolher" });
   const [arrastando, setArrastando] = useState(false);
