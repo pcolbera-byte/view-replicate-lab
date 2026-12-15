@@ -1,6 +1,7 @@
 // Endossos da apólice: inclusão, exclusão, troca de veículo, cancelamento...
 // Na troca de veículo o endosso registra o novo veículo (cadastrado na hora ou já existente),
 // a forma de pagamento e as parcelas da diferença e outros dados (franquia, condutor).
+import { MoneyInput } from "@/components/forms/money-input";
 import { useState, type ReactNode } from "react";
 import { Ban, Car, FilePlus2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -528,13 +529,9 @@ export function EndossosSection({ a }: { a: Apolice }) {
                         />
                       </Campo>
                       <Campo label="Valor FIPE (R$)">
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          step="0.01"
-                          min={0}
+                        <MoneyInput
                           value={form.veiculo.valor_fipe}
-                          onChange={(e) => updVeic({ valor_fipe: e.target.value })}
+                          onChange={(v) => updVeic({ valor_fipe: v })}
                           className={box}
                         />
                       </Campo>
@@ -644,13 +641,11 @@ export function EndossosSection({ a }: { a: Apolice }) {
                     : "Diferença de prêmio líquido (R$)"
                 }
               >
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
+                <MoneyInput
+                  permitirNegativo
                   placeholder="Sem IOF"
                   value={form.liquido}
-                  onChange={(e) => upd({ liquido: e.target.value })}
+                  onChange={(v) => upd({ liquido: v })}
                   className={box}
                 />
                 <span className="mt-1 block font-normal">
@@ -664,23 +659,19 @@ export function EndossosSection({ a }: { a: Apolice }) {
                     : "Diferença de prêmio total (R$)"
                 }
               >
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
+                <MoneyInput
+                  permitirNegativo
                   placeholder="0,00 (negativo = restituição)"
                   value={form.premio}
-                  onChange={(e) => upd({ premio: e.target.value })}
+                  onChange={(v) => upd({ premio: v })}
                   className={box}
                 />
               </Campo>
               <Campo label="Diferença de comissão (R$)">
-                <input
-                  type="number"
-                  inputMode="decimal"
-                  step="0.01"
+                <MoneyInput
+                  permitirNegativo
                   value={form.comissao}
-                  onChange={(e) => upd({ comissao: e.target.value, comissaoManual: true })}
+                  onChange={(v) => upd({ comissao: v, comissaoManual: true })}
                   className={box}
                 />
                 {pct > 0 && !form.comissaoManual && (
@@ -737,14 +728,10 @@ export function EndossosSection({ a }: { a: Apolice }) {
             {detalhe && form.tipo !== "Cancelamento" && (
               <Grupo titulo="Outros dados">
                 <Campo label="Nova franquia (R$)">
-                  <input
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    min={0}
+                  <MoneyInput
                     placeholder={a.franquia != null ? `Atual: ${money(a.franquia)}` : ""}
                     value={form.franquia}
-                    onChange={(e) => upd({ franquia: e.target.value })}
+                    onChange={(v) => upd({ franquia: v })}
                     className={box}
                   />
                 </Campo>

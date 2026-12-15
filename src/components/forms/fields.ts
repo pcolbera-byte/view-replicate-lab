@@ -27,6 +27,7 @@ export type FieldType =
   | "produtor"
   | "rateio"
   | "itens"
+  | "vencimentos"
   | "section"
   | "checkbox";
 
@@ -203,6 +204,38 @@ export const FORM_FIELDS: Record<FormTable, Field[]> = {
       type: "checkbox",
       createOnly: true,
       wide: true,
+    },
+    {
+      key: "_primeiro_vencimento",
+      label: "1º vencimento",
+      type: "date",
+      createOnly: true,
+      show: (v) => !!v["_gerar_parcelas"] && !v["_vencimentos_manuais"],
+      hint: "Já vem 7 dias após o início da vigência; as demais vencem a cada mês.",
+    },
+    {
+      key: "_dias_comissao",
+      label: "Comissão prevista (dias após cada vencimento)",
+      type: "number",
+      createOnly: true,
+      show: (v) => !!v["_gerar_parcelas"],
+      hint: "Padrão: 4 dias.",
+    },
+    {
+      key: "_vencimentos_manuais",
+      label: "Informar o vencimento de cada parcela manualmente",
+      type: "checkbox",
+      createOnly: true,
+      wide: true,
+      show: (v) => !!v["_gerar_parcelas"],
+    },
+    {
+      key: "_vencimentos",
+      label: "Vencimentos das parcelas",
+      type: "vencimentos",
+      createOnly: true,
+      wide: true,
+      show: (v) => !!v["_gerar_parcelas"] && !!v["_vencimentos_manuais"],
     },
     { key: "_comissao", label: "Produtor e comissão", type: "section" },
     { key: "produtor_id", label: "Produtor", type: "produtor" },

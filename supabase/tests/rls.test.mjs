@@ -169,7 +169,7 @@ await as(admA, `SELECT registrar_endosso($1,'Cancelamento','END-2','2026-04-15',
 const apEc = (await db.query(`SELECT status FROM apolices WHERE id=$1`, [apE])).rows[0];
 const parcE = (await db.query(`SELECT status, count(*)::int n FROM parcelas WHERE apolice_id=$1 GROUP BY status ORDER BY status`, [apE])).rows.map((r) => `${r.status}:${r.n}`).join(',');
 const comCanc = (await db.query(`SELECT count(*)::int n FROM comissoes WHERE apolice_id=$1 AND status='Cancelada'`, [apE])).rows[0].n;
-ok(apEc.status === 'Cancelada' && parcE === 'Cancelado:1,Pendente:3' && comCanc === 2, `cancelamento cancela apólice, parcelas (${parcE}) e comissões futuras (${comCanc})`);
+ok(apEc.status === 'Cancelada' && parcE === 'Cancelado:1,Pendente:3' && comCanc === 1, `cancelamento cancela apólice, parcelas (${parcE}) e comissões futuras (${comCanc})`);
 ok(!!(await fails_(admA, `SELECT registrar_endosso($1,'Inclusão')`, [apE])), 'não endossa apólice cancelada');
 ok(!!(await fails_(admA, `UPDATE comissoes SET endosso_id=$1 WHERE apolice_id=$2`, [e1, ap])), 'comissão não aponta para endosso de outra apólice');
 await as(admA, `DELETE FROM endossos WHERE id=$1`, [e1]);
@@ -345,7 +345,7 @@ const apAnt = (await as(admA, `INSERT INTO apolices(empresa_id,cliente_id,segura
 await as(admA, `SELECT gerar_parcelas($1)`, [apAnt]);
 let kAnt = (await as(admA, `SELECT parcela, valor, data_prevista::text d, observacoes FROM comissoes WHERE apolice_id=$1`, [apAnt])).rows;
 ok((await as(admA, `SELECT count(*)::int n FROM parcelas WHERE apolice_id=$1`, [apAnt])).rows[0].n === 4, 'antecipada: 4 parcelas do prêmio');
-ok(kAnt.length === 1 && Number(kAnt[0].valor) === 200 && kAnt[0].d === '2026-03-31' && /antecipada/i.test(kAnt[0].observacoes), 'antecipada: uma comissão com o total, 30 dias após o início');
+ok(kAnt.length === 1 && Number(kAnt[0].valor) === 200 && kAnt[0].d === '2026-03-12' && /antecipada/i.test(kAnt[0].observacoes), 'antecipada: uma comissão com o total, 4 dias após o 1º vencimento (início + 7)');
 await as(admA, `UPDATE apolices SET premio_liquido=1500 WHERE id=$1`, [apAnt]);
 await as(admA, `SELECT recalcular_comissoes($1)`, [apAnt]);
 kAnt = (await as(admA, `SELECT valor FROM comissoes WHERE apolice_id=$1`, [apAnt])).rows;
@@ -353,11 +353,31 @@ ok(kAnt.length === 1 && Number(kAnt[0].valor) === 300, 'antecipada: recalcular m
 ok(!!(await fails_(admA, `UPDATE apolices SET comissao_forma='Mensal' WHERE id=$1`, [apAnt])), 'forma de comissão inválida é recusada');
 ok((await db.query(`SELECT comissao_antecipada FROM seguradoras LIMIT 1`)).rows.every((r) => r.comissao_antecipada === false), 'seguradoras: antecipada desligada por padrão');
 
+console.log('\n# Vencimentos das parcelas');
+const apV = (await as(admA, `INSERT INTO apolices(empresa_id,cliente_id,seguradora,numero,inicio,vencimento,premio,premio_liquido,comissao_percentual,parcelas_qtd) VALUES ($1,$2,'Porto','VENC-1','2026-05-10','2027-05-10',300,300,10,3) RETURNING id`, [pa.empresa_id, c])).rows[0].id;
+await as(admA, `SELECT gerar_parcelas($1)`, [apV]);
+let pv = (await db.query(`SELECT string_agg(vencimento::text, ',' ORDER BY numero) v FROM parcelas WHERE apolice_id=$1`, [apV])).rows[0].v;
+let cv = (await db.query(`SELECT string_agg(data_prevista::text, ',' ORDER BY parcela) v FROM comissoes WHERE apolice_id=$1`, [apV])).rows[0].v;
+ok(pv === '2026-05-17,2026-06-17,2026-07-17' && cv === '2026-05-21,2026-06-21,2026-07-21', `padrão: 1º vencimento início + 7, comissão + 4 (${pv} | ${cv})`);
+await db.exec(`DELETE FROM comissoes WHERE apolice_id='${apV}'; DELETE FROM parcelas WHERE apolice_id='${apV}'`);
+await as(admA, `SELECT gerar_parcelas(_apolice_id=>$1, _primeiro=>'2026-05-25', _dias_comissao=>10)`, [apV]);
+pv = (await db.query(`SELECT string_agg(vencimento::text, ',' ORDER BY numero) v FROM parcelas WHERE apolice_id=$1`, [apV])).rows[0].v;
+cv = (await db.query(`SELECT min(data_prevista)::text v FROM comissoes WHERE apolice_id=$1`, [apV])).rows[0].v;
+ok(pv === '2026-05-25,2026-06-25,2026-07-25' && cv === '2026-06-04', `1º vencimento e dias da comissão informados (${pv} | ${cv})`);
+await db.exec(`DELETE FROM comissoes WHERE apolice_id='${apV}'; DELETE FROM parcelas WHERE apolice_id='${apV}'`);
+await as(admA, `SELECT gerar_parcelas(_apolice_id=>$1, _vencimentos=>ARRAY['2026-05-12','2026-06-30','2026-08-02']::date[])`, [apV]);
+pv = (await db.query(`SELECT string_agg(vencimento::text, ',' ORDER BY numero) v FROM parcelas WHERE apolice_id=$1`, [apV])).rows[0].v;
+ok(pv === '2026-05-12,2026-06-30,2026-08-02', `vencimentos manuais (${pv})`);
+await db.exec(`DELETE FROM comissoes WHERE apolice_id='${apV}'; DELETE FROM parcelas WHERE apolice_id='${apV}'`);
+ok(/todas as parcelas/.test(await fails_(admA, `SELECT gerar_parcelas(_apolice_id=>$1, _qtd=>3, _vencimentos=>ARRAY['2026-05-12']::date[])`, [apV]) || ''), 'faltando vencimento manual: recusa');
+
 console.log('\n# Baixa automática no vencimento');
 const apCart = (await as(admA, `INSERT INTO apolices(empresa_id,cliente_id,seguradora,numero,inicio,vencimento,premio,comissao_percentual,parcelas_qtd,forma_pagamento) VALUES ($1,$2,'Porto','CART',current_date - 70,current_date + 295,400,10,4,'Cartão de crédito') RETURNING id`, [pa.empresa_id, c])).rows[0].id;
 const apBol = (await as(admA, `INSERT INTO apolices(empresa_id,cliente_id,seguradora,numero,inicio,vencimento,premio,comissao_percentual,parcelas_qtd,forma_pagamento) VALUES ($1,$2,'Porto','BOL',current_date - 70,current_date + 295,400,10,4,'Boleto') RETURNING id`, [pa.empresa_id, c])).rows[0].id;
 await as(admA, `SELECT gerar_parcelas($1)`, [apCart]); await as(admA, `SELECT gerar_parcelas($1)`, [apBol]);
 const pagas = async (id) => (await as(admA, `SELECT count(*) FILTER (WHERE status='Pago')::int n, min(data_pagamento::text) FILTER (WHERE status='Pago') d, count(*) FILTER (WHERE status='Pago' AND observacoes LIKE '%automática%')::int obs FROM parcelas WHERE apolice_id=$1`, [id])).rows[0];
+ok((await db.query(`SELECT baixa_automatica FROM empresas WHERE id=$1`, [pa.empresa_id])).rows[0].baixa_automatica === 'todas', 'baixa automática ligada por padrão');
+await db.query(`UPDATE empresas SET baixa_automatica='desligada' WHERE id=$1`, [pa.empresa_id]);
 ok((await as(admA, `SELECT baixar_parcelas_vencidas() n`)).rows[0].n === 0, 'desligada: não baixa nada');
 ok(!!(await fails_(admA, `UPDATE empresas SET baixa_automatica='sempre' WHERE id=$1`, [pa.empresa_id])), 'opção inválida recusada');
 ok(!!(await fails_(corA, `UPDATE empresas SET baixa_automatica='todas' WHERE id=$1`, [pa.empresa_id])) || (await db.query(`SELECT baixa_automatica FROM empresas WHERE id=$1`, [pa.empresa_id])).rows[0].baixa_automatica === 'desligada', 'corretor não muda a configuração');
@@ -365,12 +385,15 @@ await as(admA, `UPDATE empresas SET baixa_automatica='cartao_debito' WHERE id=$1
 await as(corA, `SELECT baixar_parcelas_vencidas()`);
 let pcA = await pagas(apCart), pbo = await pagas(apBol);
 ok(pcA.n === 3 && pbo.n === 0 && pcA.obs === 3, `cartão/débito: baixa as 3 vencidas do cartão e nenhuma do boleto (${pcA.n}/${pbo.n})`);
-ok(pcA.d === (await db.query(`SELECT (current_date - 70)::text d`)).rows[0].d, 'data do pagamento = vencimento');
+ok(pcA.d === (await db.query(`SELECT (current_date - 63)::text d`)).rows[0].d, 'data do pagamento = vencimento (início + 7)');
 await as(admA, `UPDATE empresas SET baixa_automatica='todas' WHERE id=$1`, [pa.empresa_id]);
 await as(admA, `SELECT baixar_parcelas_vencidas()`);
 pbo = await pagas(apBol);
 ok(pbo.n === 3, 'todas: baixa também o boleto, só as vencidas');
-ok((await as(admB, `SELECT baixar_parcelas_vencidas() n`)).rows[0].n === 0 && (await pagas(apCart)).n === 3, 'outra corretora não baixa parcelas de A');
+await db.query(`UPDATE empresas SET baixa_automatica='desligada' WHERE id=$1`, [pa.empresa_id]);
+await db.query(`UPDATE parcelas SET status='Pendente', data_pagamento=NULL WHERE apolice_id=$1`, [apBol]);
+await as(admB, `SELECT baixar_parcelas_vencidas()`);
+ok((await pagas(apBol)).n === 0, 'outra corretora não baixa parcelas de A');
 await as(admA, `UPDATE empresas SET baixa_automatica='desligada' WHERE id=$1`, [pa.empresa_id]);
 
 console.log('\n# Verificação em duas etapas');

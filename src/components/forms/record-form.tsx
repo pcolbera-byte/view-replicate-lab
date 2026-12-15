@@ -15,6 +15,8 @@ import {
 } from "@/lib/data/workspace";
 import type { FormValues } from "@/lib/data/types";
 import {
+  addDays,
+  addMonths,
   addYears,
   maskCep,
   maskDocument,
@@ -43,6 +45,9 @@ import { CAMPOS_RAMO, camposItens, grupoDoRamo, itensDoRamo, type ItemRamo } fro
 import { ItensEditor, type LinhaItem } from "./itens-editor";
 import { bloqueioRefazerParcelas, refazerParcelas } from "@/lib/data/refazer-parcelas";
 import { numeroBR } from "@/lib/planilha/ler";
+import { MoneyInput } from "./money-input";
+import { VencimentosEditor } from "./vencimentos-editor";
+import { gerarParcelas } from "@/lib/data/gerar-parcelas";
 
 /** Prefixo dos campos do ramo no formulário (gravados juntos em apolices.dados_ramo). */
 const RAMO = "ramo:";
@@ -84,6 +89,33 @@ const PRODUTOR_TABLES = new Set(["clientes", "leads", "apolices", "comissoes"]);
 
 type RateioLinha = { produtor_id: string; percentual: number };
 const NUMERIC_TYPES = new Set(["number", "money", "percent"]);
+
+/** Dias entre o início da vigência e o 1º vencimento, e entre o vencimento e a comissão. */
+const DIAS_1O_VENCIMENTO = 7;
+const DIAS_COMISSAO = 4;
+
+function lerVencimentos(v: FormValues[string]): string[] {
+  try {
+    const a = JSON.parse(String(v ?? "[]")) as unknown;
+    return Array.isArray(a) ? a.map((x) => String(x ?? "")) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Vencimentos manuais: uma data por parcela (completa as que faltam mês a mês). */
+function ajustarVencimentos(next: FormValues) {
+  if (!next["_vencimentos_manuais"]) return;
+  const n = Math.min(24, Math.max(1, Math.round(Number(next["parcelas_qtd"] || 1))));
+  const lista = lerVencimentos(next["_vencimentos"]);
+  const inicio = String(next["inicio"] ?? "");
+  const primeiro =
+    String(next["_primeiro_vencimento"] ?? "") ||
+    (inicio ? addDays(inicio, DIAS_1O_VENCIMENTO) : "");
+  for (let i = lista.length; i < n; i++)
+    lista.push(lista[0] ? addMonths(lista[0], i) : primeiro ? addMonths(primeiro, i) : "");
+  next["_vencimentos"] = JSON.stringify(lista.slice(0, n));
+}
 const OTHER = "__outra__";
 
 /** Veículo cadastrado junto com a apólice. */
@@ -170,6 +202,12 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
           merged[`${RAMO}${k}`] = v as string | number | boolean | null;
     }
     if (table === "apolices" && !existing) sugerirNovoVeiculo(merged, ws.veiculos);
+    // Parcelas: 1º vencimento 7 dias após o início; comissão 4 dias após cada vencimento.
+    if (table === "apolices" && !existing) {
+      if (merged["_primeiro_vencimento"] == null && merged["inicio"])
+        merged["_primeiro_vencimento"] = addDays(String(merged["inicio"]), DIAS_1O_VENCIMENTO);
+      if (merged["_dias_comissao"] == null) merged["_dias_comissao"] = DIAS_COMISSAO;
+    }
     if (table === "apolices" && existing) {
       const m = separarMotivo(String(merged["renovacao_obs"] ?? ""));
       merged["_motivo_nr"] = m.motivo;
@@ -242,7 +280,18 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
           typeof prev["inicio"] === "string" && prev["inicio"] ? addYears(prev["inicio"], 1) : "";
         if (!prev["vencimento"] || prev["vencimento"] === prevAuto)
           next["vencimento"] = addYears(value, 1);
+        const prevPrimeiro =
+          typeof prev["inicio"] === "string" && prev["inicio"]
+            ? addDays(prev["inicio"], DIAS_1O_VENCIMENTO)
+            : "";
+        if (!prev["_primeiro_vencimento"] || prev["_primeiro_vencimento"] === prevPrimeiro)
+          next["_primeiro_vencimento"] = addDays(value, DIAS_1O_VENCIMENTO);
       }
+      if (
+        table === "apolices" &&
+        (key === "_vencimentos_manuais" || key === "parcelas_qtd" || key === "inicio")
+      )
+        ajustarVencimentos(next);
       if (table === "apolices" && VALORES.has(key)) recalcularValores(next, key);
       if (table === "apolices" && key === "seguradora_id" && !id && ws.temComissaoForma)
         next["comissao_forma"] = formaDaSeguradora(value);
@@ -396,6 +445,15 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
         e["parcelas_qtd"] = "Entre 1 e 24";
       if (values["seguradora_id"] === OTHER && !String(values["seguradora"] ?? "").trim())
         e["seguradora_id"] = "Informe o nome da seguradora";
+      if (!id && values["_gerar_parcelas"]) {
+        const dc = Number(values["_dias_comissao"] ?? DIAS_COMISSAO);
+        if (!Number.isInteger(dc) || dc < 0 || dc > 120) e["_dias_comissao"] = "De 0 a 120 dias";
+        if (values["_vencimentos_manuais"]) {
+          if (lerVencimentos(values["_vencimentos"]).some((d) => !d))
+            e["_vencimentos"] = "Informe o vencimento de todas as parcelas";
+        } else if (!values["_primeiro_vencimento"])
+          e["_primeiro_vencimento"] = "Informe o 1º vencimento";
+      }
     }
     if (
       table === "apolices" &&
@@ -588,7 +646,15 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
           values["_gerar_parcelas"] &&
           Number(values["premio"] || 0) > 0
         ) {
-          await rpc("gerar_parcelas", { _apolice_id: savedId });
+          const manuais = values["_vencimentos_manuais"]
+            ? lerVencimentos(values["_vencimentos"])
+            : undefined;
+          await gerarParcelas(savedId, {
+            ...(manuais?.length
+              ? { vencimentos: manuais, qtd: manuais.length }
+              : { primeiro: String(values["_primeiro_vencimento"] ?? "") || undefined }),
+            diasComissao: Number(values["_dias_comissao"] ?? DIAS_COMISSAO),
+          });
         }
       },
       id
@@ -684,6 +750,14 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
                 setItens(l);
                 setErrors(({ _itens: _, ...rest }) => rest);
               }}
+            />
+          ) : f.type === "vencimentos" ? (
+            <VencimentosEditor
+              key={f.key}
+              datas={lerVencimentos(values["_vencimentos"])}
+              error={errors["_vencimentos"]}
+              base="h-11 w-full rounded-md border bg-background px-3 text-sm font-normal"
+              onChange={(d) => set("_vencimentos", JSON.stringify(d))}
             />
           ) : f.type === "rateio" ? (
             <RateioEditor
@@ -1050,6 +1124,16 @@ function FieldInput({
         )}
       </select>
     );
+  } else if (t === "money") {
+    control = (
+      <MoneyInput
+        value={value}
+        onChange={(v) => set(f.key, v)}
+        aria-label={f.label}
+        autoComplete="off"
+        className={base}
+      />
+    );
   } else {
     const mask =
       t === "document"
@@ -1066,20 +1150,16 @@ function FieldInput({
         value={value}
         onChange={(e) => set(f.key, mask ? mask(e.target.value) : e.target.value)}
         type={
-          t === "money" || t === "percent"
-            ? "number"
-            : ["document", "cep", "plate", "tel"].includes(t)
-              ? "text"
-              : t
+          t === "percent" ? "number" : ["document", "cep", "plate", "tel"].includes(t) ? "text" : t
         }
         inputMode={
-          t === "money" || t === "percent"
+          t === "percent"
             ? "decimal"
             : t === "tel" || t === "document" || t === "cep"
               ? "numeric"
               : undefined
         }
-        step={t === "money" ? "0.01" : t === "percent" ? "0.01" : t === "number" ? "1" : undefined}
+        step={t === "percent" ? "0.01" : t === "number" ? "1" : undefined}
         min={NUMERIC_TYPES.has(t) ? 0 : undefined}
         placeholder={
           f.placeholder ?? (t === "plate" ? "ABC1D23" : t === "tel" ? "(11) 99999-9999" : undefined)

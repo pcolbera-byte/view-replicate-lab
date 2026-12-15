@@ -59,6 +59,12 @@ export function addMonths(iso: string, months: number): string {
   return toISODate(d);
 }
 
+export function addDays(iso: string, days: number): string {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  return toISODate(d);
+}
+
 /** Dias corridos entre hoje e a data (negativo = passou). */
 export function daysUntil(iso?: string | null): number {
   if (!iso) return Number.POSITIVE_INFINITY;

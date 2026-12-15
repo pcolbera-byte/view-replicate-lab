@@ -1,4 +1,5 @@
 // Partes da ficha da apólice ligadas à operação: dados do ramo e coberturas.
+import { MoneyInput } from "@/components/forms/money-input";
 import { useState } from "react";
 import { Ban, FilePlus2, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -265,15 +266,11 @@ export function CoberturasSection({ a }: { a: Apolice }) {
                     onChange={(e) => upd({ nome: e.target.value })}
                     className={cn(box, "col-span-2 sm:col-span-1")}
                   />
-                  <input
+                  <MoneyInput
                     aria-label={`Limite ${i + 1}`}
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    min={0}
                     placeholder="Limite"
                     value={l.limite}
-                    onChange={(e) => upd({ limite: e.target.value })}
+                    onChange={(v) => upd({ limite: v })}
                     className={box}
                   />
                   <input
@@ -283,15 +280,11 @@ export function CoberturasSection({ a }: { a: Apolice }) {
                     onChange={(e) => upd({ franquia: e.target.value })}
                     className={box}
                   />
-                  <input
+                  <MoneyInput
                     aria-label={`Prêmio ${i + 1}`}
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    min={0}
                     placeholder="Prêmio"
                     value={l.premio}
-                    onChange={(e) => upd({ premio: e.target.value })}
+                    onChange={(v) => upd({ premio: v })}
                     className={box}
                   />
                   <Button
