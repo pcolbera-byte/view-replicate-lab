@@ -1,3 +1,4 @@
+import { LerPdfButton } from "@/features/leitura-ia/ler-pdf";
 import { useMemo, useState } from "react";
 import { Plus, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -101,9 +102,12 @@ export function ApolicesPage() {
         title="Apólices"
         description={`${counts.vigente} vigentes`}
         actions={
-          <Button onClick={() => openForm({ table: "apolices" })}>
-            <Plus /> Nova apólice
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <LerPdfButton />
+            <Button onClick={() => openForm({ table: "apolices" })}>
+              <Plus /> Nova apólice
+            </Button>
+          </div>
         }
       />
       <div className="mb-3">

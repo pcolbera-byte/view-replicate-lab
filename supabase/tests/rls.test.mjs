@@ -412,6 +412,11 @@ await as(admA, `UPDATE apolices SET numero='1234567' WHERE id=$1`, [apProp]);
 ok((await as(admA, `SELECT numero, proposta FROM apolices WHERE id=$1`, [apProp])).rows[0].numero === '1234567', 'depois preenche o número da apólice, mantendo a proposta');
 ok((await as(admB, `SELECT count(*)::int n FROM apolices WHERE proposta='PRP-7788'`)).rows[0].n === 0, 'proposta isolada por corretora');
 
+console.log('\n# Leituras de PDF com IA');
+await db.query(`INSERT INTO leituras_ia(empresa_id,user_id,paginas,tipo_documento) VALUES ($1,$2,3,'proposta'),($3,$4,1,'apolice')`, [pa.empresa_id, admA, pb.empresa_id, admB]);
+ok((await as(admA, `SELECT count(*)::int n FROM leituras_ia`)).rows[0].n === 1, 'cada corretora vê só as próprias leituras');
+ok(!!(await fails_(admA, `INSERT INTO leituras_ia(empresa_id,paginas) VALUES ($1,1)`, [pa.empresa_id])), 'usuário não grava leituras (só o servidor)');
+
 console.log('\n# Excluir minha conta');
 ok(/único administrador/.test(await fails_(admA, `SELECT excluir_minha_conta()`) || ''), 'único admin com outros usuários precisa promover alguém antes');
 const r1 = (await as(corA, `SELECT excluir_minha_conta() r`)).rows[0].r;
