@@ -1,7 +1,8 @@
 // "Ler PDF": o corretor escolhe a proposta / apólice / endosso em PDF, a IA lê, ele confere o
-// resumo e o cadastro abre preenchido. Cliente e veículo novos são cadastrados antes; o PDF
-// fica anexado à apólice ao salvar.
+// resumo e o cadastro abre preenchido. Cliente e veículo novos são cadastrados antes. O PDF
+// não é guardado. Cada corretora tem um limite de leituras por mês.
 import { useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Loader2, Sparkles, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,10 +15,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useWorkspace } from "@/components/app/workspace-context";
-import { saveCoberturas, saveRecord, uploadDocument } from "@/lib/data/workspace";
+import { saveCoberturas, saveRecord } from "@/lib/data/workspace";
 import { dateBR, money, todayISO } from "@/lib/format";
 import { numeroApolice } from "@/lib/domain";
-import { lerDocumentoSeguro } from "./leitura.functions";
+import { lerDocumentoSeguro, usoLeiturasIa } from "./leitura.functions";
 import { planejarLeitura, type PlanoLeitura } from "./mapear";
 
 type Etapa =
@@ -50,7 +51,13 @@ function LerPdfDialog({ onClose }: { onClose: () => void }) {
   const [etapa, setEtapa] = useState<Etapa>({ tipo: "escolher" });
   const [arrastando, setArrastando] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const [anexar, setAnexar] = useState(true);
+  const qc = useQueryClient();
+  const uso = useQuery({
+    queryKey: ["uso-leituras-ia"],
+    queryFn: () => usoLeiturasIa(),
+    staleTime: 0,
+  });
+  const esgotado = !!uso.data && uso.data.usadas >= uso.data.limite;
 
   async function ler(arquivo: File) {
     if (!/\.pdf$/i.test(arquivo.name) && arquivo.type !== "application/pdf") {
@@ -67,44 +74,23 @@ function LerPdfDialog({ onClose }: { onClose: () => void }) {
       });
       const plano = planejarLeitura(doc, ws, todayISO());
       setEtapa({ tipo: "pronto", plano, arquivo });
+      void qc.invalidateQueries({ queryKey: ["uso-leituras-ia"] });
     } catch (e) {
+      void qc.invalidateQueries({ queryKey: ["uso-leituras-ia"] });
       setEtapa({ tipo: "erro", msg: e instanceof Error ? e.message : "Falha ao ler o PDF." });
     }
   }
 
-  async function anexarPdf(
-    arquivo: File,
-    apoliceId: string,
-    clienteId: string | null,
-    tipo: string,
-  ) {
-    if (!anexar) return;
-    try {
-      await uploadDocument(
-        arquivo,
-        ws.empresa.id,
-        ws.userId,
-        { apolice_id: apoliceId, cliente_id: clienteId },
-        tipo === "proposta" ? "Proposta" : "Apólice",
-      );
-    } catch (e) {
-      toast.error(
-        `Apólice salva, mas o PDF não foi anexado: ${e instanceof Error ? e.message : ""}`,
-      );
-    }
-  }
-
-  async function continuar(plano: PlanoLeitura, arquivo: File) {
-    // Endosso: anexa à apólice e abre a ficha para registrar o endosso.
+  async function continuar(plano: PlanoLeitura) {
+    // Endosso: abre a ficha da apólice para registrar o endosso.
     if (plano.tipo === "endosso" && plano.endossoDe) {
       const alvo = plano.endossoDe;
-      await anexarPdf(arquivo, alvo.id, alvo.cliente_id, "endosso");
       onClose();
       openRecord("apolice", alvo.id);
       const d = plano.doc;
       toast.info(
         [
-          `Endosso ${d.numero_endosso ?? ""} da apólice ${numeroApolice(alvo)}${anexar ? " (PDF anexado)" : ""}.`,
+          `Endosso ${d.numero_endosso ?? ""} da apólice ${numeroApolice(alvo)}.`,
           d.endosso_descricao ? `Alteração: ${d.endosso_descricao}.` : "",
           plano.apolice["premio"] != null
             ? `Prêmio: ${money(Number(plano.apolice["premio"]))}.`
@@ -182,16 +168,9 @@ function LerPdfDialog({ onClose }: { onClose: () => void }) {
       initial,
       ...(anterior ? { rateio: get.rateio(anterior.id) } : {}),
       onSaved: (id) => {
-        void (async () => {
-          if (plano.coberturas.length && ws.temOperacao) {
-            try {
-              await saveCoberturas(id, ws.empresa.id, plano.coberturas);
-            } catch {
-              /* coberturas são complemento: não atrapalham o cadastro */
-            }
-          }
-          await anexarPdf(arquivo, id, clienteId, plano.tipo);
-        })();
+        if (!plano.coberturas.length || !ws.temOperacao) return;
+        // Coberturas são complemento: uma falha aqui não atrapalha o cadastro.
+        void saveCoberturas(id, ws.empresa.id, plano.coberturas).catch(() => undefined);
       },
     });
   }
@@ -205,10 +184,21 @@ function LerPdfDialog({ onClose }: { onClose: () => void }) {
           </DialogTitle>
           <DialogDescription>
             A IA lê o PDF e preenche o cadastro. Você confere tudo antes de salvar.
+            {uso.data && (
+              <span className="mt-1 block text-xs" data-testid="uso-ia">
+                Leituras este mês: {uso.data.usadas} de {uso.data.limite}
+              </span>
+            )}
           </DialogDescription>
         </DialogHeader>
 
-        {etapa.tipo === "escolher" || etapa.tipo === "erro" ? (
+        {esgotado && etapa.tipo !== "pronto" ? (
+          <p className="rounded-md bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            {uso.data?.limite === 0
+              ? "A leitura de PDF não está liberada para esta corretora."
+              : `As ${uso.data?.limite} leituras deste mês já foram usadas. Elas voltam no dia 1º; até lá, cadastre pelo botão “Nova apólice”.`}
+          </p>
+        ) : etapa.tipo === "escolher" || etapa.tipo === "erro" ? (
           <div className="space-y-3">
             <button
               type="button"
@@ -254,8 +244,8 @@ function LerPdfDialog({ onClose }: { onClose: () => void }) {
               </p>
             )}
             <p className="text-xs text-muted-foreground">
-              O texto e as imagens das páginas são enviados ao serviço de IA só para a leitura.
-              Dados de cartão e conta bancária não são cadastrados.
+              O texto e as imagens das páginas são enviados ao serviço de IA só para a leitura; o
+              PDF não fica guardado. Dados de cartão e conta bancária não são cadastrados.
             </p>
           </div>
         ) : etapa.tipo === "lendo" ? (
@@ -264,12 +254,7 @@ function LerPdfDialog({ onClose }: { onClose: () => void }) {
             {etapa.passo}
           </div>
         ) : (
-          <Resumo
-            plano={etapa.plano}
-            arquivo={etapa.arquivo}
-            anexar={anexar}
-            setAnexar={setAnexar}
-          />
+          <Resumo plano={etapa.plano} arquivo={etapa.arquivo} />
         )}
 
         {etapa.tipo === "pronto" && (
@@ -278,7 +263,7 @@ function LerPdfDialog({ onClose }: { onClose: () => void }) {
               Ler outro PDF
             </Button>
             {etapa.plano.tipo === "endosso" && !etapa.plano.endossoDe ? null : (
-              <Button onClick={() => void continuar(etapa.plano, etapa.arquivo)}>
+              <Button onClick={() => void continuar(etapa.plano)}>
                 <FileText />
                 {etapa.plano.tipo === "endosso"
                   ? "Abrir a apólice"
@@ -314,17 +299,7 @@ function Tag({ tom, children }: { tom: "novo" | "ok" | "aviso"; children: React.
   return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
 }
 
-function Resumo({
-  plano,
-  arquivo,
-  anexar,
-  setAnexar,
-}: {
-  plano: PlanoLeitura;
-  arquivo: File;
-  anexar: boolean;
-  setAnexar: (v: boolean) => void;
-}) {
+function Resumo({ plano, arquivo }: { plano: PlanoLeitura; arquivo: File }) {
   const { get } = useWorkspace();
   const a = plano.apolice;
   const cli = plano.cliente.existente;
@@ -449,10 +424,6 @@ function Resumo({
         </div>
       )}
 
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={anexar} onChange={(e) => setAnexar(e.target.checked)} />
-        Anexar o PDF aos documentos da apólice
-      </label>
       <p className="text-xs text-muted-foreground">
         {plano.tipo === "endosso"
           ? "A ficha da apólice abre para você registrar o endosso."

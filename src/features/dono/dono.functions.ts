@@ -2,6 +2,7 @@
 // editor SQL. Só funciona para os e-mails abaixo, com e-mail confirmado.
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { LIMITE_PADRAO_MES, inicioDoMesSP } from "@/features/leitura-ia/esquema";
 
 /** Contas do proprietário da plataforma. */
 const EMAILS_DONO = ["paulo@prevpluscorretora.com.br"];
@@ -169,6 +170,24 @@ export const listarCorretoras = createServerFn({ method: "POST" })
     );
     const authPorId = new Map(usuarios.map((u) => [u.id, u]));
 
+    // Leituras de PDF com IA no mês e limite de cada corretora (sem as tabelas, fica vazio).
+    const [leit, lim] = await Promise.all([
+      tabela(adm, "leituras_ia").select("empresa_id").gte("created_at", inicioDoMesSP()),
+      tabela(adm, "empresas").select("id, limite_leituras_ia"),
+    ]);
+    const leiturasMes = new Map<string, number>();
+    for (const r of (leit.error ? [] : (leit.data ?? [])) as unknown as { empresa_id: string }[])
+      leiturasMes.set(r.empresa_id, (leiturasMes.get(r.empresa_id) ?? 0) + 1);
+    const limites = new Map(
+      (
+        (lim.error ? [] : (lim.data ?? [])) as unknown as {
+          id: string;
+          limite_leituras_ia: number | null;
+        }[]
+      ).map((r) => [r.id, r.limite_leituras_ia]),
+    );
+    const limitePadrao = Number(process.env["IA_LEITURAS_MES"] || LIMITE_PADRAO_MES);
+
     const contagens = await Promise.all(
       empresas.map(async (e) => {
         const [clientes, apolices] = await Promise.all([
@@ -204,6 +223,8 @@ export const listarCorretoras = createServerFn({ method: "POST" })
         clientes: n.clientes,
         apolices: n.apolices,
         ultimo_acesso: acessos.at(-1) ?? null,
+        leituras_ia: leiturasMes.get(e.id) ?? 0,
+        limite_ia: limites.get(e.id) ?? null,
       };
     });
 
@@ -223,7 +244,7 @@ export const listarCorretoras = createServerFn({ method: "POST" })
     if (!recente.error && !recente.data?.length)
       await registrar(adm, context.userId, "ver_painel", { corretoras: linhas.length });
 
-    return { linhas, semCorretora, cobrancaAtiva };
+    return { linhas, semCorretora, cobrancaAtiva, limitePadrao, limiteAtivo: !lim.error };
   });
 
 export type AcessoDono = {
@@ -261,5 +282,32 @@ export const registrarExportacao = createServerFn({ method: "POST" })
     const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
     if (!(await conferirDono(adm, context.userId, context.claims))) return { ok: false };
     await registrar(adm, context.userId, "exportar_lista");
+    return { ok: true };
+  });
+
+/** Define o limite mensal de leituras de PDF com IA de uma corretora (null = padrão). */
+export const definirLimiteLeituras = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { empresaId: string; limite: number | null }) => {
+    if (!d?.empresaId || typeof d.empresaId !== "string") throw new Error("Corretora inválida.");
+    const l = d.limite;
+    if (l !== null && (!Number.isInteger(l) || l < 0 || l > 10000))
+      throw new Error("Limite deve ser um número de 0 a 10000.");
+    return { empresaId: d.empresaId, limite: l };
+  })
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
+    if (!(await conferirDono(adm, context.userId, context.claims)))
+      throw new Error("Acesso restrito ao dono da plataforma.");
+    const r = await tabela(adm, "empresas")
+      .update({ limite_leituras_ia: data.limite } as never)
+      .eq("id", data.empresaId);
+    if (r.error)
+      throw new Error(
+        /limite_leituras_ia/.test(r.error.message)
+          ? "Falta rodar a atualização do banco (corretix-leitura-ia.sql)."
+          : r.error.message,
+      );
+    await registrar(adm, context.userId, "limite_ia", { limite: data.limite }, data.empresaId);
     return { ok: true };
   });

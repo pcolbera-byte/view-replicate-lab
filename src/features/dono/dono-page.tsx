@@ -31,7 +31,12 @@ import { descreverAcessoDono } from "@/lib/acessos-dono";
 import { dateBR, dateTimeBR, normalize, todayISO } from "@/lib/format";
 import { PLANO, valorBR } from "@/lib/plano";
 import type { Tone } from "@/lib/domain";
-import { listarAcessosDono, listarCorretoras, registrarExportacao } from "./dono.functions";
+import {
+  definirLimiteLeituras,
+  listarAcessosDono,
+  listarCorretoras,
+  registrarExportacao,
+} from "./dono.functions";
 
 type Linha = {
   empresa_id: string;
@@ -49,6 +54,8 @@ type Linha = {
   clientes: number;
   apolices: number;
   ultimo_acesso: string | null;
+  leituras_ia?: number;
+  limite_ia?: number | null;
 };
 
 type SemCorretora = {
@@ -65,6 +72,8 @@ async function carregar(): Promise<{
   linhas: Linha[];
   semCorretora: SemCorretora[];
   cobrancaAtiva: boolean;
+  limitePadrao?: number;
+  limiteAtivo?: boolean;
 }> {
   try {
     const r = await listarCorretoras();
@@ -72,6 +81,8 @@ async function carregar(): Promise<{
       linhas: r.linhas as Linha[],
       semCorretora: r.semCorretora,
       cobrancaAtiva: r.cobrancaAtiva,
+      limitePadrao: r.limitePadrao,
+      limiteAtivo: r.limiteAtivo,
     };
   } catch (e) {
     console.error("[dono] servidor", e);
@@ -161,6 +172,38 @@ export function DonoPage() {
       (!t || normalize(`${l.nome} ${l.admin_nome} ${l.admin_email}`).includes(t))
     );
   });
+
+  async function limiteIa(l: Linha) {
+    const padrao = query.data?.limitePadrao ?? 30;
+    const atual = l.limite_ia ?? null;
+    const r = await confirm({
+      title: `Leituras de PDF com IA · ${l.nome}`,
+      description: `Usadas este mês: ${l.leituras_ia ?? 0}. Limite atual: ${atual ?? `${padrao} (padrão)`}. Informe o novo limite por mês (0 bloqueia; deixe vazio para voltar ao padrão de ${padrao}).`,
+      confirmLabel: "Salvar limite",
+      inputLabel: "Leituras por mês",
+    });
+    if (r === false) return;
+    const t = r.trim();
+    const limite = t === "" ? null : Number(t);
+    if (limite !== null && (!Number.isInteger(limite) || limite < 0)) {
+      toast.error("Informe um número inteiro (ou deixe vazio para o padrão).");
+      return;
+    }
+    setOcupado(l.empresa_id + "ia");
+    try {
+      await definirLimiteLeituras({ data: { empresaId: l.empresa_id, limite } });
+      await query.refetch();
+      toast.success(
+        limite === null
+          ? `${l.nome}: limite de IA voltou ao padrão (${padrao}).`
+          : `${l.nome}: ${limite} leituras de IA por mês.`,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível alterar.");
+    } finally {
+      setOcupado("");
+    }
+  }
 
   async function alterar(l: Linha, acao: "estender" | "isentar" | "remover_isencao", nDias = 0) {
     if (acao !== "estender") {
@@ -326,6 +369,19 @@ export function DonoPage() {
                     {l.usuarios} usuário(s) · {l.clientes} cliente(s) · {l.apolices} apólice(s)
                   </p>
                   <p>Último acesso: {l.ultimo_acesso ? dateTimeBR(l.ultimo_acesso) : "—"}</p>
+                  {query.data?.limiteAtivo && (
+                    <button
+                      type="button"
+                      className="hover:underline disabled:opacity-50"
+                      disabled={!!ocupado}
+                      onClick={() => void limiteIa(l)}
+                      data-testid="dono-limite-ia"
+                    >
+                      Leituras IA no mês: {l.leituras_ia ?? 0} de{" "}
+                      {l.limite_ia ?? query.data.limitePadrao}
+                      {l.limite_ia == null ? " (padrão)" : ""} · alterar
+                    </button>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-1.5 lg:justify-end">
                   {query.data?.cobrancaAtiva === false ? (

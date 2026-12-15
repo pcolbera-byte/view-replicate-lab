@@ -416,6 +416,7 @@ console.log('\n# Leituras de PDF com IA');
 await db.query(`INSERT INTO leituras_ia(empresa_id,user_id,paginas,tipo_documento) VALUES ($1,$2,3,'proposta'),($3,$4,1,'apolice')`, [pa.empresa_id, admA, pb.empresa_id, admB]);
 ok((await as(admA, `SELECT count(*)::int n FROM leituras_ia`)).rows[0].n === 1, 'cada corretora vê só as próprias leituras');
 ok(!!(await fails_(admA, `INSERT INTO leituras_ia(empresa_id,paginas) VALUES ($1,1)`, [pa.empresa_id])), 'usuário não grava leituras (só o servidor)');
+ok(!!(await fails_(admA, `UPDATE empresas SET limite_leituras_ia=9999 WHERE id=$1`, [pa.empresa_id])), 'corretora não altera o próprio limite de leituras');
 
 console.log('\n# Excluir minha conta');
 ok(/único administrador/.test(await fails_(admA, `SELECT excluir_minha_conta()`) || ''), 'único admin com outros usuários precisa promover alguém antes');

@@ -57,9 +57,8 @@ function Privacidade() {
         Quando o usuário usa a função “Ler PDF” (leitura de proposta, apólice ou endosso), o texto e
         as imagens das páginas daquele arquivo são enviados ao serviço de inteligência artificial
         contratado (Lovable AI, que usa modelos do Google e da OpenAI) apenas para extrair os dados
-        do seguro. O {L.produto} não guarda o conteúdo enviado para a leitura; o PDF só fica no
-        sistema se o usuário escolher anexá-lo à apólice. Dados de cartão e de conta bancária que
-        apareçam no documento não são cadastrados.
+        do seguro. O {L.produto} não guarda o PDF nem o conteúdo enviado para a leitura. Dados de
+        cartão e de conta bancária que apareçam no documento não são cadastrados.
       </p>
       <H2>Segurança e isolamento</H2>
       <Ul>

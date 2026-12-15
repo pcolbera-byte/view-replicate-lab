@@ -1,15 +1,59 @@
 // Lê uma proposta / apólice / endosso com IA (Lovable AI) e devolve os dados para o corretor
 // conferir. O arquivo não é guardado aqui: só o texto e as imagens das páginas passam pela IA.
-// Fica registrado apenas que houve uma leitura (sem dados do cliente), para o limite diário.
+// Fica registrado apenas que houve uma leitura (sem dados do cliente), para o limite mensal
+// de cada corretora (padrão ou o definido pelo dono da plataforma).
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import {
   ESQUEMA_LEITURA,
   INSTRUCOES_LEITURA,
+  LIMITE_PADRAO_MES,
   LIMITES_LEITURA,
+  inicioDoMesSP,
   type LeituraDoc,
   type PedidoLeitura,
+  type UsoLeituras,
 } from "./esquema";
+
+type Adm = (typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
+
+/** Leituras usadas no mês e o limite da corretora. Sem a tabela ainda: 0 usadas. */
+async function usoDaEmpresa(adm: Adm, empresaId: string): Promise<UsoLeituras> {
+  const padrao = Number(process.env["IA_LEITURAS_MES"] || LIMITE_PADRAO_MES);
+  const [usadas, emp] = await Promise.all([
+    adm
+      .from("leituras_ia" as "profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("empresa_id", empresaId)
+      .gte("created_at" as never, inicioDoMesSP() as never),
+    adm
+      .from("empresas")
+      .select("limite_leituras_ia" as "id")
+      .eq("id", empresaId)
+      .maybeSingle(),
+  ]);
+  const proprio = emp.error
+    ? null
+    : (emp.data as { limite_leituras_ia?: number | null } | null)?.limite_leituras_ia;
+  return {
+    usadas: usadas.error ? 0 : (usadas.count ?? 0),
+    limite: typeof proprio === "number" ? proprio : padrao,
+  };
+}
+
+async function empresaDoUsuario(adm: Adm, userId: string): Promise<string> {
+  const perfil = await adm.from("profiles").select("empresa_id").eq("id", userId).maybeSingle();
+  const empresaId = perfil.data?.empresa_id;
+  if (!empresaId) throw new Error("Usuário sem corretora.");
+  return empresaId;
+}
+
+export const usoLeiturasIa = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }): Promise<UsoLeituras> => {
+    const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
+    return usoDaEmpresa(adm, await empresaDoUsuario(adm, context.userId));
+  });
 
 const URL_IA = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const MODELOS_PADRAO = ["google/gemini-3.7-flash", "google/gemini-2.5-flash"];
@@ -63,25 +107,13 @@ export const lerDocumentoSeguro = createServerFn({ method: "POST" })
         "A leitura com IA ainda não está ativada neste servidor (falta ativar o Lovable AI).",
       );
     const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
-    const perfil = await adm
-      .from("profiles")
-      .select("empresa_id")
-      .eq("id", context.userId)
-      .maybeSingle();
-    const empresaId = perfil.data?.empresa_id;
-    if (!empresaId) throw new Error("Usuário sem corretora.");
-
-    // Limite diário por corretora (protege o custo). Sem a tabela ainda, não limita.
-    const limite = Number(process.env["IA_LEITURAS_DIA"] || 80);
-    const desde = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
-    const usadas = await adm
-      .from("leituras_ia" as "profiles")
-      .select("id", { count: "exact", head: true })
-      .eq("empresa_id", empresaId)
-      .gte("created_at" as never, desde as never);
-    if (!usadas.error && (usadas.count ?? 0) >= limite)
+    const empresaId = await empresaDoUsuario(adm, context.userId);
+    const uso = await usoDaEmpresa(adm, empresaId);
+    if (uso.usadas >= uso.limite)
       throw new Error(
-        `Limite de ${limite} leituras em 24 horas atingido. Tente novamente mais tarde.`,
+        uso.limite === 0
+          ? "A leitura de PDF não está liberada para esta corretora."
+          : `Limite de ${uso.limite} leituras deste mês atingido. Libera de novo no dia 1º; até lá, cadastre pelo formulário.`,
       );
 
     const conteudo: (
@@ -137,19 +169,18 @@ export const lerDocumentoSeguro = createServerFn({ method: "POST" })
         if (r.status === 400 || r.status === 404) continue;
         break;
       }
+      // Resposta 200 é cobrada pela IA: conta a leitura mesmo se vier sem dados.
       const doc = extrair((await r.json()) as RespostaIA);
-      if (!doc) {
-        ultimoErro = "resposta sem dados";
-        continue;
-      }
       await adm.from("leituras_ia" as "profiles").insert({
         empresa_id: empresaId,
         user_id: context.userId,
         paginas: data.imagens.length,
-        tipo_documento: doc.tipo_documento ?? "",
+        tipo_documento: doc?.tipo_documento ?? "",
         modelo,
       } as never);
-      return doc;
+      if (doc) return doc;
+      ultimoErro = "resposta sem dados";
+      break;
     }
     console.error("leitura IA falhou:", ultimoErro);
     throw new Error("Não foi possível ler o documento agora. Tente de novo em instantes.");

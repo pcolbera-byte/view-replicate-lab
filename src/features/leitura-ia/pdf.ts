@@ -3,7 +3,7 @@
 import { LIMITES_LEITURA, type PedidoLeitura } from "./esquema";
 
 const MIN_TEXTO_PAGINA = 200;
-const LARGURA = 1150;
+const LARGURA = 1000;
 
 async function carregarPdfjs() {
   const pdfjs = await import("pdfjs-dist");

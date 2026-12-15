@@ -220,7 +220,18 @@ export type PedidoLeitura = {
 };
 
 export const LIMITES_LEITURA = {
-  imagens: 10,
+  imagens: 8,
   bytesImagem: 1_600_000,
   texto: 90_000,
 } as const;
+
+/** Leituras por corretora por mês, quando o dono não definiu outro limite para ela. */
+export const LIMITE_PADRAO_MES = 30;
+
+/** Início do mês corrente no horário de Brasília (UTC−3), em ISO. */
+export function inicioDoMesSP(agora = new Date()): string {
+  const sp = new Date(agora.getTime() - 3 * 3600 * 1000);
+  return new Date(Date.UTC(sp.getUTCFullYear(), sp.getUTCMonth(), 1, 3)).toISOString();
+}
+
+export type UsoLeituras = { usadas: number; limite: number };
