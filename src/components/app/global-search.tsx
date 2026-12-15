@@ -1,4 +1,5 @@
 // Busca global: nome, CPF/CNPJ, placa, telefone e número de apólice, agrupada por tipo.
+import { numeroApolice } from "@/lib/domain";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -103,11 +104,11 @@ function SearchBody({ close }: { close: () => void }) {
           go: () => openRecord("veiculo", v.id),
         });
     for (const a of ws.apolices)
-      if (matchText(a.numero) || matchDigits(a.numero))
+      if (matchText(a.numero, a.proposta ?? "") || matchDigits(a.numero, a.proposta ?? ""))
         out.push({
           group: "Apólices",
           id: a.id,
-          title: `${a.numero} · ${a.seguradora}`,
+          title: `${numeroApolice(a)} · ${a.seguradora}`,
           sub: get.clienteNome(a.cliente_id),
           go: () => openRecord("apolice", a.id),
         });

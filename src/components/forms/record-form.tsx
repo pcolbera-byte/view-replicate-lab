@@ -36,6 +36,7 @@ import {
   impostoComissao,
   liquidoInformado,
   premioLiquido,
+  numeroApolice,
 } from "@/lib/domain";
 import { cn } from "@/lib/utils";
 import { CAMPOS_RAMO, camposItens, grupoDoRamo, itensDoRamo, type ItemRamo } from "@/lib/ramos";
@@ -325,7 +326,18 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
         (ws.temProdutores ||
           (f.type !== "produtor" && f.type !== "rateio" && f.key !== "usuario_id")) &&
         (ws.temPremioLiquido || table !== "apolices" || !PREMIO_LIQ_CAMPOS.has(f.key)) &&
-        (ws.temComissaoForma || (f.key !== "comissao_forma" && f.key !== "comissao_antecipada")),
+        (ws.temComissaoForma || (f.key !== "comissao_forma" && f.key !== "comissao_antecipada")) &&
+        (ws.temProposta || table !== "apolices" || f.key !== "proposta"),
+    )
+    .map((f) =>
+      // Com a proposta, o nº da apólice pode ficar para quando a seguradora emitir.
+      table === "apolices" && f.key === "numero" && ws.temProposta
+        ? {
+            ...f,
+            required: false,
+            hint: "Preencha quando a seguradora emitir. Pode deixar em branco por enquanto.",
+          }
+        : f,
     )
     .map((f) =>
       table === "apolices" && f.key === "iof"
@@ -339,6 +351,13 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
 
   function validate(): Record<string, string> {
     const e: Record<string, string> = {};
+    if (
+      table === "apolices" &&
+      ws.temProposta &&
+      !String(values["numero"] ?? "").trim() &&
+      !String(values["proposta"] ?? "").trim()
+    )
+      e["proposta"] = "Informe o número da proposta ou o da apólice";
     for (const f of fields) {
       if (f.type === "section" || f.type === "checkbox") continue;
       const raw = values[f.key];
@@ -441,6 +460,8 @@ export function RecordForm({ req, onClose }: { req: FormRequest; onClose: () => 
           get.seguradora(String(values["seguradora_id"]))?.nome ??
           String(values["seguradora"] ?? "");
       out["premio"] = Number(values["premio"] || 0);
+      // Sem o nº da apólice ainda (só a proposta): grava vazio.
+      out["numero"] = String(values["numero"] ?? "").trim();
       // Motivo + detalhes ficam juntos em renovacao_obs ("Vendeu o bem — detalhe").
       if (id && values["renovacao_status"] === "Não renovada")
         out["renovacao_obs"] = juntarMotivo(
@@ -978,7 +999,7 @@ function FieldInput({
           .filter((a) => !values["cliente_id"] || a.cliente_id === values["cliente_id"])
           .map((a) => ({
             value: a.id,
-            label: `${a.numero} · ${a.seguradora} · ${get.clienteNome(a.cliente_id)}`,
+            label: `${numeroApolice(a)} · ${a.seguradora} · ${get.clienteNome(a.cliente_id)}`,
           }));
       case "produtor":
         return ws.produtores

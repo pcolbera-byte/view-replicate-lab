@@ -22,7 +22,7 @@ import {
   WhatsAppButton,
 } from "@/components/shared/ui";
 import { useRenewalActions } from "@/components/records/renewal";
-import { RENEWAL_BUCKETS, isOpenRenewal, type RenewalBucket } from "@/lib/domain";
+import { RENEWAL_BUCKETS, isOpenRenewal, type RenewalBucket, numeroApolice } from "@/lib/domain";
 import { dateBR, daysUntil, money, todayISO } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Apolice } from "@/lib/data/types";
@@ -364,7 +364,7 @@ function RenewalCard({ a, porProdutor }: { a: Apolice; porProdutor: boolean }) {
             <DemoBadge show={a.is_demo} />
           </p>
           <p className="text-sm text-muted-foreground">
-            {v ? `${v.marca} ${v.modelo} · ${v.placa}` : a.ramo} · {a.seguradora} {a.numero}
+            {v ? `${v.marca} ${v.modelo} · ${v.placa}` : a.ramo} · {a.seguradora} {numeroApolice(a)}
           </p>
         </button>
         <div className="text-right">
@@ -396,7 +396,7 @@ function RenewalCard({ a, porProdutor }: { a: Apolice; porProdutor: boolean }) {
                 onClick={() => openRecord("apolice", nova.id)}
                 className="flex-1 text-left text-xs text-emerald hover:underline"
               >
-                Nova apólice: {nova.seguradora} {nova.numero} · {money(nova.premio)} até{" "}
+                Nova apólice: {nova.seguradora} {numeroApolice(nova)} · {money(nova.premio)} até{" "}
                 {dateBR(nova.vencimento)}
               </button>
             )}

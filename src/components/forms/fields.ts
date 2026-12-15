@@ -163,6 +163,11 @@ export const FORM_FIELDS: Record<FormTable, Field[]> = {
     },
     { key: "ramo", label: "Ramo", type: "select", options: D.RAMOS, required: true },
     { key: "seguradora_id", label: "Seguradora", type: "seguradora", required: true },
+    {
+      key: "proposta",
+      label: "Número da proposta",
+      hint: "Cadastre já na transmissão; o nº da apólice pode ficar para depois.",
+    },
     { key: "numero", label: "Número da apólice", required: true },
     { key: "status", label: "Situação", type: "select", options: D.POLICY_STATUS, required: true },
     { key: "inicio", label: "Início da vigência", type: "date", required: true },

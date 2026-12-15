@@ -16,7 +16,7 @@ import { ConciliacaoSection } from "./conciliacao";
 import { RepassesSection } from "./repasses";
 import { ConferenciaComissoes } from "./conferencia";
 import { relatorioComissoes } from "./comissoes-relatorio";
-import { COMMISSION_STATUS } from "@/lib/domain";
+import { COMMISSION_STATUS, numeroApolice } from "@/lib/domain";
 import { dateBR, daysUntil, money, percent, todayISO } from "@/lib/format";
 import { updateFields } from "@/lib/data/workspace";
 import { cn } from "@/lib/utils";
@@ -270,7 +270,7 @@ export function ComissoesPage({
                           {get.clienteNome(a?.cliente_id)}
                         </p>
                         <p className="truncate text-xs text-muted-foreground">
-                          {a?.numero}
+                          {numeroApolice(a)}
                           {c.parcela ? ` · parcela ${c.parcela}` : ""}
                           {porProdutor && c.produtor_id && ` · ${get.produtorNome(c.produtor_id)}`}
                           <span className="lg:hidden">

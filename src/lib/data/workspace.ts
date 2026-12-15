@@ -77,6 +77,8 @@ export type Workspace = {
   temPremioLiquido: boolean;
   /** Comissão antecipada, baixa automática e 2FA (migração de 10/12/2026). */
   temComissaoForma: boolean;
+  /** Número da proposta (migração de 15/12/2026). */
+  temProposta: boolean;
   /** Assinatura da corretora (null antes da migração de assinaturas: acesso liberado). */
   assinatura: Assinatura | null;
   /** Dono da plataforma (vê o painel com todas as corretoras). */
@@ -210,6 +212,10 @@ export async function loadWorkspace(): Promise<Workspace> {
     .select("premio_liquido")
     .limit(1)
     .then(({ error }) => !error);
+  const temProposta = await untyped("apolices")
+    .select("proposta")
+    .limit(1)
+    .then(({ error }) => !error);
   const temComissaoForma = await untyped("apolices")
     .select("comissao_forma")
     .limit(1)
@@ -255,6 +261,7 @@ export async function loadWorkspace(): Promise<Workspace> {
     temEndossoDetalhe,
     temPremioLiquido,
     temComissaoForma,
+    temProposta,
     assinatura,
     souDono: souDono === true,
   };

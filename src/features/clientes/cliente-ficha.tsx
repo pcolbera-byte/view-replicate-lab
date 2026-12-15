@@ -24,7 +24,7 @@ import {
 } from "@/components/records/sections";
 import { useRenewalActions } from "@/components/records/renewal";
 import { PdfClienteButton } from "@/features/pdf/pdf-buttons";
-import { isActivePolicy, isOpenRenewal, isOpenTask } from "@/lib/domain";
+import { isActivePolicy, isOpenRenewal, isOpenTask, numeroApolice } from "@/lib/domain";
 import { dateBR, daysUntil, money } from "@/lib/format";
 
 type Tab =
@@ -243,7 +243,7 @@ export function ClienteFicha({ id }: { id: string }) {
                       className="min-w-0 flex-1 text-left"
                     >
                       <p className="text-sm font-semibold">
-                        {a.seguradora} · {a.numero}
+                        {a.seguradora} · {numeroApolice(a)}
                       </p>
                       <p className="text-xs text-muted-foreground">
                         {a.veiculo_id ? get.veiculoNome(a.veiculo_id) : a.ramo} · vence{" "}

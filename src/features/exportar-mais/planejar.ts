@@ -416,6 +416,19 @@ export function planejarEnvio(
     if (typeof chave !== "number") continue;
     const p = propostaRow.get(chave);
     if (!p) continue;
+    // Enviada como proposta e emitida depois: leva o nº da apólice.
+    const nApolice = txt(a.numero);
+    if (sync.has(a.id) && nApolice && nApolice !== txt(p.napolice)) {
+      ops.push({
+        op: "update",
+        tabela: "seg_proposta",
+        pk: "chaveproposta",
+        chave,
+        valores: { napolice: corta(nApolice, 40) },
+        descricao: `Apólice emitida: ${nApolice} (${a.seguradora})`,
+      });
+      conta("apólices emitidas");
+    }
     const naoRenovada =
       a.renovacao_status === "Não renovada" || a.status === "Cancelada" || a.status === "Encerrada";
     // Só o que foi marcado no Corretix (não as que a importação encerrou por estarem vencidas).
@@ -508,6 +521,7 @@ export function planejarEnvio(
         dtiniciovig: data(a.inicio),
         dtfinalvig: data(a.vencimento),
         napolice: corta(a.numero, 40),
+        nproposta: corta(a.proposta, 40),
         emitido: 1,
         obs: corta(obs, 60000),
         premioliquido: liq,

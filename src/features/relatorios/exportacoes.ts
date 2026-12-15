@@ -2,7 +2,7 @@
 import type { useWorkspace } from "@/components/app/workspace-context";
 import type { Apolice } from "@/lib/data/types";
 import { daysUntil, money } from "@/lib/format";
-import { commissionOf, impostoComissao, premioLiquido } from "@/lib/domain";
+import { commissionOf, impostoComissao, premioLiquido, numeroApolice } from "@/lib/domain";
 import type { Coluna, Relatorio, Valor } from "@/lib/relatorio/exportar";
 import { SEM_PRODUTOR, participacao } from "@/features/produtores/produtores";
 
@@ -77,7 +77,7 @@ export function relatorioRenovacoes(
       c?.documento ?? "",
       c?.whatsapp || c?.telefone || "",
       a.seguradora,
-      a.numero,
+      numeroApolice(a),
       itemSegurado(ctx, a),
       Number(a.premio || 0),
       produtoresDaApolice(ctx, a),
@@ -170,7 +170,7 @@ export function relatorioProducao(
       a.inicio,
       get.clienteNome(a.cliente_id),
       a.seguradora,
-      a.numero,
+      numeroApolice(a),
       itemSegurado(ctx, a),
       tipo(a),
       premio(a),

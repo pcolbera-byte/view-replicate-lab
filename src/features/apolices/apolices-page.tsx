@@ -13,13 +13,27 @@ import {
   Segmented,
   StatusBadge,
 } from "@/components/shared/ui";
-import { RAMOS, installmentStatus, isOpenRenewal, policyStatus } from "@/lib/domain";
+import {
+  RAMOS,
+  installmentStatus,
+  isOpenRenewal,
+  policyStatus,
+  numeroApolice,
+  aguardandoEmissao,
+} from "@/lib/domain";
 import { dateBR, daysUntil, money, normalize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { apoliceDoProdutor, produtorOptions } from "@/features/produtores/produtores";
 
 type Filter =
-  "vigente" | "renovacao" | "Renovada" | "Cancelada" | "Encerrada" | "Vencida" | "todas";
+  | "vigente"
+  | "renovacao"
+  | "aguardando"
+  | "Renovada"
+  | "Cancelada"
+  | "Encerrada"
+  | "Vencida"
+  | "todas";
 
 export function ApolicesPage() {
   const { ws, openForm, openRecord, get, alertDays } = useWorkspace();
@@ -36,6 +50,9 @@ export function ApolicesPage() {
       vigente: st.filter((s) => s === "Vigente").length,
       renovacao: ws.apolices.filter(
         (a) => isOpenRenewal(a, alertDays) && daysUntil(a.vencimento) >= 0,
+      ).length,
+      aguardando: ws.apolices.filter(
+        (a) => aguardandoEmissao(a) && a.status !== "Cancelada" && a.status !== "Encerrada",
       ).length,
       Renovada: st.filter((s) => s === "Renovada").length,
       Vencida: st.filter((s) => s === "Vencida").length,
@@ -57,7 +74,9 @@ export function ApolicesPage() {
               ? st === "Vigente"
               : filter === "renovacao"
                 ? isOpenRenewal(a, alertDays) && daysUntil(a.vencimento) >= 0
-                : st === filter;
+                : filter === "aguardando"
+                  ? aguardandoEmissao(a) && a.status !== "Cancelada" && a.status !== "Encerrada"
+                  : st === filter;
         return (
           okFilter &&
           (!seg || a.seguradora === seg) &&
@@ -65,7 +84,7 @@ export function ApolicesPage() {
           apoliceDoProdutor(a, prod, get.rateio) &&
           (!t ||
             normalize(
-              `${a.numero} ${a.seguradora} ${get.clienteNome(a.cliente_id)} ${get.veiculoNome(a.veiculo_id)}`,
+              `${a.numero} ${a.proposta ?? ""} ${a.seguradora} ${get.clienteNome(a.cliente_id)} ${get.veiculoNome(a.veiculo_id)}`,
             ).includes(t))
         );
       })
@@ -94,6 +113,15 @@ export function ApolicesPage() {
           options={[
             { value: "vigente", label: "Vigentes", count: counts.vigente },
             { value: "renovacao", label: "Próximas da renovação", count: counts.renovacao },
+            ...(counts.aguardando > 0
+              ? [
+                  {
+                    value: "aguardando" as const,
+                    label: "Aguardando apólice",
+                    count: counts.aguardando,
+                  },
+                ]
+              : []),
             { value: "Renovada", label: "Renovadas", count: counts.Renovada },
             { value: "Vencida", label: "Vencidas", count: counts.Vencida },
             { value: "Cancelada", label: "Canceladas", count: counts.Cancelada },
@@ -106,7 +134,7 @@ export function ApolicesPage() {
         <SearchInput
           value={q}
           onChange={setQ}
-          placeholder="Número, cliente, placa…"
+          placeholder="Apólice, proposta, cliente, placa…"
           className="sm:w-80"
         />
         <div className="grid grid-cols-2 gap-2 sm:flex">
@@ -163,7 +191,7 @@ export function ApolicesPage() {
                       <DemoBadge show={a.is_demo} />
                     </p>
                     <p className="truncate text-xs text-muted-foreground xl:hidden">
-                      {a.seguradora} · {a.numero} ·{" "}
+                      {a.seguradora} · {numeroApolice(a)} ·{" "}
                       {a.veiculo_id ? get.veiculoNome(a.veiculo_id) : a.ramo}
                     </p>
                     {prodOpts.length > 0 && a.produtor_id && (
@@ -178,7 +206,7 @@ export function ApolicesPage() {
                   </span>
                   <span className="hidden truncate text-sm xl:block">
                     {a.seguradora}
-                    <span className="block text-xs text-muted-foreground">{a.numero}</span>
+                    <span className="block text-xs text-muted-foreground">{numeroApolice(a)}</span>
                   </span>
                   <span
                     className={cn(

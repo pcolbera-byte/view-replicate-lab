@@ -6,7 +6,7 @@ import { Modal } from "@/components/shared/panel";
 import { EmptyState, KeyValues } from "@/components/shared/ui";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { ENDOSSO_TIPOS, type Apolice, type Cobertura, type Endosso } from "@/lib/data/types";
-import { premioAtual } from "@/lib/domain";
+import { premioAtual, numeroApolice } from "@/lib/domain";
 import { deleteRecord, rpcSemTipos, saveCoberturas } from "@/lib/data/workspace";
 import {
   camposItens,
@@ -222,7 +222,7 @@ export function CoberturasSection({ a }: { a: Apolice }) {
         open={!!editando}
         onClose={() => setEditando(null)}
         title="Coberturas da apólice"
-        description={`${a.seguradora} ${a.numero} · ${a.ramo}`}
+        description={`${a.seguradora} ${numeroApolice(a)} · ${a.ramo}`}
         width="w-[min(96vw,760px)]"
         footer={
           <>

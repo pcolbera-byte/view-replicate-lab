@@ -1,4 +1,5 @@
 // Relação de comissões (PDF e Excel) com os filtros da tela.
+import { numeroApolice } from "@/lib/domain";
 import type { useWorkspace } from "@/components/app/workspace-context";
 import type { Comissao } from "@/lib/data/types";
 import { daysUntil, money } from "@/lib/format";
@@ -50,7 +51,7 @@ export function relatorioComissoes(ctx: Ctx, rows: Comissao[], periodo: string):
             c.data_prevista,
             get.clienteNome(a?.cliente_id),
             a?.seguradora ?? "",
-            a?.numero ?? "",
+            numeroApolice(a),
             c.parcela ?? (c.endosso_id ? "End." : ""),
             c.produtor_id ? get.produtorNome(c.produtor_id) : "",
             Number(c.valor),

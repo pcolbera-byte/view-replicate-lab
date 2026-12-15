@@ -405,6 +405,13 @@ await db.query(`INSERT INTO acessos_dispositivos(user_id, dispositivo, descricao
 ok((await as(admA, `SELECT dispositivo FROM acessos_dispositivos`)).rows.map((r) => r.dispositivo).join() === 'd1', 'cada um vê só os próprios aparelhos');
 ok(!!(await fails_(admA, `INSERT INTO acessos_dispositivos(user_id, dispositivo) VALUES ($1,'x')`, [admA])), 'usuário não grava aparelhos (só o servidor)');
 
+console.log('\n# Proposta antes da apólice');
+const apProp = (await as(admA, `INSERT INTO apolices(empresa_id,cliente_id,seguradora,numero,proposta,inicio,vencimento,premio) VALUES ($1,$2,'Porto','','PRP-7788','2027-01-10','2028-01-10',900) RETURNING id`, [pa.empresa_id, c])).rows[0].id;
+ok((await as(admA, `SELECT count(*)::int n FROM apolices WHERE numero='' AND proposta='PRP-7788'`)).rows[0].n === 1, 'cadastra só com a proposta (apólice em branco)');
+await as(admA, `UPDATE apolices SET numero='1234567' WHERE id=$1`, [apProp]);
+ok((await as(admA, `SELECT numero, proposta FROM apolices WHERE id=$1`, [apProp])).rows[0].numero === '1234567', 'depois preenche o número da apólice, mantendo a proposta');
+ok((await as(admB, `SELECT count(*)::int n FROM apolices WHERE proposta='PRP-7788'`)).rows[0].n === 0, 'proposta isolada por corretora');
+
 console.log('\n# Excluir minha conta');
 ok(/único administrador/.test(await fails_(admA, `SELECT excluir_minha_conta()`) || ''), 'único admin com outros usuários precisa promover alguém antes');
 const r1 = (await as(corA, `SELECT excluir_minha_conta() r`)).rows[0].r;

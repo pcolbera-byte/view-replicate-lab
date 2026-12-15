@@ -1,4 +1,5 @@
 // Extrato/recibo de repasse ao produtor (PDF e Excel).
+import { numeroApolice } from "@/lib/domain";
 import type { useWorkspace } from "@/components/app/workspace-context";
 import type { Repasse } from "@/lib/data/types";
 import { dateBR, money } from "@/lib/format";
@@ -23,7 +24,7 @@ export function relatorioRepasse(ctx: Pick<Ctx, "ws" | "get">, r: Repasse): Rela
       return [
         a ? get.clienteNome(a.cliente_id) : "",
         a?.seguradora ?? "",
-        a?.numero ?? "",
+        numeroApolice(a),
         c?.parcela ?? (c?.endosso_id ? "End." : ""),
         c?.data_recebida ?? "",
         Number(i.base),

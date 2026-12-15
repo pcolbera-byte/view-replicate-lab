@@ -30,6 +30,7 @@ import {
   policyStatus,
   premioAtual,
   premioLiquido,
+  numeroApolice,
 } from "@/lib/domain";
 import { dateBR, daysUntil, money, percent, todayISO } from "@/lib/format";
 import { rpc, updateFields } from "@/lib/data/workspace";
@@ -424,7 +425,7 @@ function PolicyDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           Apólice {a.ramo} <DemoBadge show={a.is_demo} />
         </span>
       }
-      title={`${a.seguradora} · ${a.numero}`}
+      title={`${a.seguradora} · ${numeroApolice(a)}`}
       subtitle={
         <span className="flex flex-wrap items-center gap-2">
           <StatusBadge status={st} /> {get.clienteNome(a.cliente_id)} · {dateBR(a.inicio)} a{" "}
@@ -484,7 +485,7 @@ function PolicyDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 className="font-semibold text-primary underline"
                 onClick={() => openRecord("apolice", successor.id)}
               >
-                {successor.seguradora} {successor.numero}
+                {successor.seguradora} {numeroApolice(successor)}
               </button>
             </p>
           )}
@@ -495,7 +496,7 @@ function PolicyDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 className="font-semibold text-primary underline"
                 onClick={() => openRecord("apolice", predecessor.id)}
               >
-                {predecessor.seguradora} {predecessor.numero}
+                {predecessor.seguradora} {numeroApolice(predecessor)}
               </button>
             </p>
           )}
@@ -520,7 +521,8 @@ function PolicyDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   ["Ramo", a.ramo],
                   ["Veículo", get.veiculoNome(a.veiculo_id)],
                   ["Seguradora", a.seguradora],
-                  ["Número", a.numero],
+                  ["Apólice", (a.numero ?? "").trim() || "Aguardando emissão"],
+                  ["Proposta", a.proposta ?? null],
                   ["Início", dateBR(a.inicio)],
                   ["Fim da vigência", dateBR(a.vencimento)],
                   ["Prêmio líquido", a.premio_liquido != null ? money(a.premio_liquido) : null],

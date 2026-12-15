@@ -2,7 +2,7 @@
 import type { useWorkspace } from "@/components/app/workspace-context";
 import type { Apolice } from "@/lib/data/types";
 import { dateBR, money } from "@/lib/format";
-import { isActivePolicy, policyStatus, premioAtual } from "@/lib/domain";
+import { isActivePolicy, policyStatus, premioAtual, numeroApolice } from "@/lib/domain";
 import { camposItens, dadosDoRamo, itensDoRamo, resumoDoRamo, totalItens } from "@/lib/ramos";
 import { detalhesEndosso, nomeVeiculo } from "@/lib/endossos";
 import type { Endosso } from "@/lib/data/types";
@@ -62,7 +62,8 @@ export function pdfApolice(ctx: Ctx, a: Apolice): Relatorio {
       titulo: "Apólice",
       campos: [
         ["Seguradora", a.seguradora],
-        ["Número", a.numero],
+        ["Apólice", (a.numero ?? "").trim() || "Aguardando emissão"],
+        ["Proposta", a.proposta ?? ""],
         ["Ramo", a.ramo],
         ["Situação", policyStatus(a)],
         ["Início da vigência", dateBR(a.inicio)],
@@ -180,9 +181,9 @@ export function pdfApolice(ctx: Ctx, a: Apolice): Relatorio {
   });
   return {
     titulo: "Resumo da apólice",
-    subtitulo: `${get.clienteNome(a.cliente_id)} · ${a.seguradora} nº ${a.numero} · ${v ? `${v.marca} ${v.modelo} ${v.placa}` : resumoDoRamo(a)}`,
+    subtitulo: `${get.clienteNome(a.cliente_id)} · ${a.seguradora} nº ${numeroApolice(a)} · ${v ? `${v.marca} ${v.modelo} ${v.placa}` : resumoDoRamo(a)}`,
     empresa: ws.empresa.nome,
-    arquivo: `apolice-${a.seguradora}-${a.numero}`,
+    arquivo: `apolice-${a.seguradora}-${numeroApolice(a)}`,
     paisagem: false,
     resumo: [
       ["Vigência", `${dateBR(a.inicio)} a ${dateBR(a.vencimento)}`],
@@ -234,7 +235,7 @@ export function pdfCliente(ctx: Ctx, clienteId: string): Relatorio {
         const v = get.veiculo(a.veiculo_id);
         return [
           a.seguradora,
-          a.numero,
+          numeroApolice(a),
           v ? `${a.ramo} – ${v.marca} ${v.modelo} ${v.placa}` : resumoDoRamo(a),
           a.inicio,
           a.vencimento,
@@ -304,7 +305,8 @@ export function pdfEndosso(ctx: Ctx, e: Endosso): Relatorio | null {
       titulo: "Apólice",
       campos: [
         ["Seguradora", a.seguradora],
-        ["Número", a.numero],
+        ["Apólice", (a.numero ?? "").trim() || "Aguardando emissão"],
+        ["Proposta", a.proposta ?? ""],
         ["Ramo", a.ramo],
         ["Vigência", `${dateBR(a.inicio)} a ${dateBR(a.vencimento)}`],
       ],
@@ -360,9 +362,9 @@ export function pdfEndosso(ctx: Ctx, e: Endosso): Relatorio | null {
   });
   return {
     titulo: `Endosso – ${e.tipo}`,
-    subtitulo: `${get.clienteNome(a.cliente_id)} · ${a.seguradora} nº ${a.numero}${e.numero ? ` · endosso nº ${e.numero}` : ""}`,
+    subtitulo: `${get.clienteNome(a.cliente_id)} · ${a.seguradora} nº ${numeroApolice(a)}${e.numero ? ` · endosso nº ${e.numero}` : ""}`,
     empresa: ws.empresa.nome,
-    arquivo: `endosso-${a.numero}-${e.numero || e.data_emissao}`,
+    arquivo: `endosso-${numeroApolice(a)}-${e.numero || e.data_emissao}`,
     paisagem: false,
     secoes,
   };

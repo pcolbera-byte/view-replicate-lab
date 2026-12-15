@@ -20,6 +20,8 @@ type ComOperacao<T> = T & {
   adicional_fracionamento?: number | null | undefined;
   custo_apolice?: number | null | undefined;
   iof?: number | null | undefined;
+  // Migração 20261215120000_proposta: nº da proposta (a apólice vem depois)
+  proposta?: string | null | undefined;
 };
 export type Apolice = ComOperacao<ComProdutor<Tables<"apolices">>>;
 export type Parcela = Tables<"parcelas"> & { endosso_id?: string | null | undefined };

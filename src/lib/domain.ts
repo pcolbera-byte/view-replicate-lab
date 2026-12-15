@@ -383,3 +383,21 @@ export function separarMotivo(obs: string | null | undefined): {
   if (m) return { motivo: m, detalhe: t.slice(m.length).replace(/^ — /, "") };
   return { motivo: "Outros", detalhe: t };
 }
+
+/** Número para mostrar: o da apólice; enquanto não emitida, o da proposta. */
+export function numeroApolice(
+  a:
+    { numero?: string | null | undefined; proposta?: string | null | undefined } | null | undefined,
+): string {
+  if (!a) return "";
+  const n = (a.numero ?? "").trim();
+  if (n) return n;
+  const p = (a.proposta ?? "").trim();
+  return p ? `Proposta ${p}` : "s/ nº";
+}
+
+/** Apólice cadastrada pela proposta e ainda sem o número da apólice. */
+export const aguardandoEmissao = (a: {
+  numero?: string | null | undefined;
+  proposta?: string | null | undefined;
+}) => !(a.numero ?? "").trim();

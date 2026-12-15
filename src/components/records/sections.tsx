@@ -22,7 +22,13 @@ import { Button } from "@/components/ui/button";
 import { useWorkspace } from "@/components/app/workspace-context";
 import { Badge, EmptyState, StatusBadge, DemoBadge } from "@/components/shared/ui";
 import { dateBR, daysUntil, money, relativeTime, todayISO } from "@/lib/format";
-import { DOC_CATEGORIES, installmentStatus, isOpenTask, statusTone } from "@/lib/domain";
+import {
+  DOC_CATEGORIES,
+  installmentStatus,
+  isOpenTask,
+  statusTone,
+  numeroApolice,
+} from "@/lib/domain";
 import {
   deleteDocument,
   documentUrl,
@@ -537,7 +543,7 @@ export function PolicyRows({ items }: { items: Apolice[] }) {
           >
             <div className="min-w-0 flex-1">
               <p className="flex items-center gap-2 truncate text-sm font-semibold">
-                {a.seguradora} · {a.numero}
+                {a.seguradora} · {numeroApolice(a)}
                 <DemoBadge show={a.is_demo} />
               </p>
               <p className="truncate text-xs text-muted-foreground">

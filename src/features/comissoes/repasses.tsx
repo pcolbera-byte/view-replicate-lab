@@ -1,5 +1,6 @@
 // Repasse de comissões aos produtores: fecha o mês de cada produtor com as comissões já
 // recebidas pela corretora, registra o pagamento e gera o extrato/recibo em PDF.
+import { numeroApolice } from "@/lib/domain";
 import { useMemo, useState } from "react";
 import { BadgeCheck, Eye, FileText, HandCoins, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -216,7 +217,7 @@ export function RepassesSection() {
                         {get.clienteNome(a?.cliente_id)}
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {a?.seguradora} {a?.numero}
+                        {a?.seguradora} {numeroApolice(a)}
                         {c.parcela ? ` · parcela ${c.parcela}` : c.endosso_id ? " · endosso" : ""}
                       </span>
                     </span>

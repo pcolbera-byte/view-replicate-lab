@@ -1,7 +1,7 @@
 // Ações de renovação compartilhadas entre a tela de Renovações, o Dashboard e a ficha da apólice.
 import { useWorkspace } from "@/components/app/workspace-context";
 import { saveRecord, updateFields } from "@/lib/data/workspace";
-import { MOTIVOS_NAO_RENOVACAO } from "@/lib/domain";
+import { MOTIVOS_NAO_RENOVACAO, numeroApolice } from "@/lib/domain";
 import { itensDoRamo } from "@/lib/ramos";
 import { addYears, todayISO } from "@/lib/format";
 import type { Apolice } from "@/lib/data/types";
@@ -53,7 +53,7 @@ export function useRenewalActions() {
   async function markNotRenewed(a: Apolice) {
     const motivo = await confirm({
       title: "Marcar como não renovada?",
-      description: `${get.clienteNome(a.cliente_id)} · ${a.seguradora} ${a.numero}. A apólice sai da lista de renovações.`,
+      description: `${get.clienteNome(a.cliente_id)} · ${a.seguradora} ${numeroApolice(a)}. A apólice sai da lista de renovações.`,
       confirmLabel: "Marcar não renovada",
       destructive: true,
       choices: MOTIVOS_NAO_RENOVACAO,
@@ -74,7 +74,7 @@ export function useRenewalActions() {
           apolice_id: a.id,
           tipo: "Outro",
           data: todayISO(),
-          descricao: `Renovação não realizada (${a.seguradora} ${a.numero}).${motivo ? ` Motivo: ${motivo}` : ""}`,
+          descricao: `Renovação não realizada (${a.seguradora} ${numeroApolice(a)}).${motivo ? ` Motivo: ${motivo}` : ""}`,
           usuario_id: ws.userId,
         },
         ws.empresa.id,
@@ -111,7 +111,7 @@ export function useRenewalActions() {
         apolice_id: a.id,
         tipo: "Renovação",
         prioridade: "Alta",
-        titulo: `Renovação ${a.seguradora} ${a.numero}`,
+        titulo: `Renovação ${a.seguradora} ${numeroApolice(a)}`,
       },
     });
   }
