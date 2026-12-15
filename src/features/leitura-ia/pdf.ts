@@ -6,8 +6,10 @@ const MIN_TEXTO_PAGINA = 200;
 const LARGURA = 1000;
 
 async function carregarPdfjs() {
-  const pdfjs = await import("pdfjs-dist");
-  const worker = await import("pdfjs-dist/build/pdf.worker.min.mjs?url");
+  // Versão "legacy": traz as funções novas que navegadores um pouco mais antigos não têm
+  // (ex.: Uint8Array.toHex), para a leitura funcionar em qualquer Chrome/Edge/Safari atual.
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const worker = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   return pdfjs;
 }
