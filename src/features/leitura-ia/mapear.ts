@@ -16,22 +16,33 @@ import type { CoberturaLida, LeituraDoc } from "./esquema";
 
 type FormValues = Record<string, string | number | boolean | null>;
 
+type ApoliceBase = Pick<
+  Apolice,
+  | "id"
+  | "cliente_id"
+  | "veiculo_id"
+  | "numero"
+  | "seguradora"
+  | "seguradora_id"
+  | "inicio"
+  | "vencimento"
+  | "status"
+  | "ramo"
+  | "renovacao_status"
+  | "comissao_percentual"
+  | "created_at"
+> & {
+  proposta?: string | null | undefined;
+  comissao_forma?: string | null | undefined;
+  produtor_id?: string | null | undefined;
+  dados_ramo?: Record<string, unknown> | null | undefined;
+  apolice_anterior_id?: string | null | undefined;
+};
+
 export type BaseLeitura = {
   clientes: Pick<Cliente, "id" | "nome" | "documento">[];
   veiculos: Pick<Veiculo, "id" | "cliente_id" | "placa" | "chassi" | "marca" | "modelo">[];
-  apolices: Pick<
-    Apolice,
-    | "id"
-    | "cliente_id"
-    | "veiculo_id"
-    | "numero"
-    | "seguradora"
-    | "seguradora_id"
-    | "inicio"
-    | "vencimento"
-    | "status"
-    | "ramo"
-  >[];
+  apolices: ApoliceBase[];
   seguradoras: Pick<Seguradora, "id" | "nome">[];
 };
 
@@ -41,8 +52,10 @@ export type PlanoLeitura = {
   cliente: { existente: BaseLeitura["clientes"][number] | null; novo: FormValues | null };
   veiculo: { existente: BaseLeitura["veiculos"][number] | null; novo: FormValues | null } | null;
   seguradora: { id: string | null; nome: string };
-  /** Renovação: a apólice anterior encontrada no Corretix. */
+  /** Renovação: a apólice anterior encontrada no Corretix (sugestão; o corretor confirma). */
   anterior: BaseLeitura["apolices"][number] | null;
+  /** Apólices do cliente que podem ser a anterior (para o corretor escolher). */
+  candidatosAnterior: BaseLeitura["apolices"][number][];
   /** Já existe no Corretix (mesma proposta ou mesma apólice): atualizar em vez de duplicar. */
   existente: BaseLeitura["apolices"][number] | null;
   /** Endosso: a apólice que foi alterada. */
@@ -153,6 +166,17 @@ function combustivel(c: string): string {
   if (/etanol|alcool/.test(n)) return "Etanol";
   if (/eletr/.test(n)) return "Elétrico";
   if (/hibr/.test(n)) return "Híbrido";
+  return "";
+}
+
+/** "50% da básica/obrigatória" → Reduzida; "200%" → Majorada; "normal/básica/100%" → Normal. */
+export function tipoFranquiaValido(t: string): string {
+  const n = normalize(t);
+  if (!n) return "";
+  if (/isent/.test(n)) return "Isenta";
+  if (/reduz/.test(n)) return "Reduzida";
+  if (/major|aument/.test(n)) return "Majorada";
+  if (/normal|basica|obrigat/.test(n)) return "Normal";
   return "";
 }
 
@@ -293,33 +317,66 @@ export function planejarLeitura(bruto: LeituraDoc, base: BaseLeitura, hoje: stri
   if (tipo === "endosso" && !endossoDe)
     avisos.push("Não encontrei no Corretix a apólice deste endosso.");
 
-  // Renovação: pela apólice anterior; senão, a do mesmo cliente/veículo que vence no início desta.
+  // Renovação: pela apólice anterior impressa; senão, a do mesmo cliente (mesmo veículo ou
+  // ramo) que vence perto do início desta. O corretor confirma ou troca na tela.
+  const ramoDoc = ramoValido(txt(doc.ramo)) || (veiculo ? "Auto" : "");
+  const veicId = veiculo?.existente?.id ?? null;
+  const dist = (a: string) => Math.abs((Date.parse(a) - Date.parse(inicio)) / 86_400_000);
+  const jaRenovada = new Set(base.apolices.map((a) => a.apolice_anterior_id).filter(Boolean));
+  const candidatosAnterior =
+    existente || tipo === "endosso" || !cliId
+      ? []
+      : base.apolices
+          .filter(
+            (a) =>
+              a.cliente_id === cliId &&
+              a.status !== "Cancelada" &&
+              a.renovacao_status !== "Renovada" &&
+              !jaRenovada.has(a.id) &&
+              dist(a.vencimento) <= 60,
+          )
+          .sort((a, b) => dist(a.vencimento) - dist(b.vencimento));
   let anterior: PlanoLeitura["anterior"] = null;
   if (!existente && tipo !== "endosso") {
     if (txt(doc.apolice_anterior))
       anterior = base.apolices.find((a) => mesmoNumero(a.numero, doc.apolice_anterior)) ?? null;
-    if (!anterior && cliId) {
-      const veicId = veiculo?.existente?.id ?? null;
-      const dist = (a: string) => Math.abs((Date.parse(a) - Date.parse(inicio)) / 86_400_000);
-      anterior =
-        base.apolices
-          .filter(
-            (a) =>
-              a.cliente_id === cliId &&
-              (!veicId || a.veiculo_id === veicId) &&
-              (veicId || ramoValido(txt(doc.ramo)) === a.ramo) &&
-              a.status === "Vigente" &&
-              dist(a.vencimento) <= 5,
-          )
-          .sort((a, b) => dist(a.vencimento) - dist(b.vencimento))[0] ?? null;
-    }
+    anterior ??=
+      candidatosAnterior.find((a) => veicId && a.veiculo_id === veicId) ??
+      candidatosAnterior.find((a) => !veicId && a.ramo === ramoDoc) ??
+      (doc.tipo_seguro === "renovacao" ? (candidatosAnterior[0] ?? null) : null);
   }
+  if (anterior && !candidatosAnterior.some((a) => a.id === anterior!.id))
+    candidatosAnterior.unshift(anterior);
+
+  // Comissão, forma de recebimento, produtor e tipo de franquia: da apólice anterior; sem ela,
+  // da última apólice da mesma seguradora e ramo. O que vier impresso no PDF tem prioridade.
+  const segId = seg?.id ?? null;
+  const parecida =
+    anterior ??
+    [...base.apolices]
+      .filter((a) => segId && a.seguradora_id === segId && a.ramo === ramoDoc)
+      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0] ??
+    null;
+  const tipoFranquia =
+    tipoFranquiaValido(txt(doc.tipo_franquia)) ||
+    (anterior ? txt(anterior.dados_ramo?.["tipo_franquia"]) : "");
+  const comissaoDoc = num(doc.comissao_percentual);
+  const herdado: FormValues = {
+    ...(comissaoDoc != null && comissaoDoc > 0 && comissaoDoc < 100
+      ? { comissao_percentual: comissaoDoc }
+      : parecida?.comissao_percentual != null
+        ? { comissao_percentual: Number(parecida.comissao_percentual) }
+        : {}),
+    ...(parecida?.comissao_forma ? { comissao_forma: parecida.comissao_forma } : {}),
+    ...(anterior?.produtor_id ? { produtor_id: anterior.produtor_id } : {}),
+    ...(tipoFranquia ? { "ramo:tipo_franquia": tipoFranquia } : {}),
+  };
 
   const parcelas = num(doc.parcelas);
   const premioLiq = num(doc.premio_liquido);
   const iof = num(doc.iof);
   const premioTotal = num(doc.premio_total) ?? (premioLiq != null ? premioLiq + (iof ?? 0) : null);
-  const ramo = ramoValido(txt(doc.ramo)) || (veiculo ? "Auto" : "");
+  const ramo = ramoDoc;
   const local = doc.local_risco ?? {};
   const obs = somaLinhas(
     txt(doc.observacoes),
@@ -333,6 +390,7 @@ export function planejarLeitura(bruto: LeituraDoc, base: BaseLeitura, hoje: stri
   );
 
   const apolice: FormValues = {
+    ...herdado,
     ...(cliId ? { cliente_id: cliId } : {}),
     ...(veiculo?.existente ? { veiculo_id: veiculo.existente.id } : {}),
     ramo,
@@ -380,6 +438,7 @@ export function planejarLeitura(bruto: LeituraDoc, base: BaseLeitura, hoje: stri
     veiculo,
     seguradora: { id: seg?.id ?? null, nome: seg?.nome ?? nomeSeg },
     anterior,
+    candidatosAnterior,
     existente,
     endossoDe,
     apolice,

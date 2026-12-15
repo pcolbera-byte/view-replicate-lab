@@ -65,6 +65,8 @@ export type LeituraDoc = {
   adicional_fracionamento?: number | null;
   premio_total?: number | null;
   franquia?: number | null;
+  tipo_franquia?: string;
+  comissao_percentual?: number | null;
   forma_pagamento?: string;
   parcelas?: number | null;
   valor_parcela?: number | null;
@@ -168,6 +170,13 @@ export const ESQUEMA_LEITURA = {
     adicional_fracionamento: n("Adicional de fracionamento / juros em reais"),
     premio_total: n("Prêmio total em reais (com IOF)"),
     franquia: n("Franquia do casco / básica em reais (auto), se houver um valor principal"),
+    tipo_franquia: {
+      type: "string",
+      enum: ["Normal", "Reduzida", "Majorada", "Isenta"],
+      description:
+        "Tipo da franquia do casco (auto). 50% da básica/obrigatória = Reduzida; 100% / básica / obrigatória = Normal; acima de 100% = Majorada.",
+    },
+    comissao_percentual: n("Percentual de comissão do corretor, se estiver impresso"),
     forma_pagamento: {
       type: "string",
       enum: [...PAYMENT_METHODS, "À vista"],

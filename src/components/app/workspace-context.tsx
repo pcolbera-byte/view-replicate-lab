@@ -177,6 +177,11 @@ export function WorkspaceProvider({
     }
     const meu = ws.produtores.find((x) => x.usuario_id === ws.userId && x.ativo);
     const casa = ws.produtores.find((x) => x.tipo === "Corretora" && x.ativo);
+    // Produtor padrão escolhido nas Preferências (vale para todos os usuários da corretora).
+    const padraoId = (ws.empresa as { produtor_padrao_id?: string | null }).produtor_padrao_id;
+    const escolhido = padraoId
+      ? ws.produtores.find((x) => x.id === padraoId && x.ativo)
+      : undefined;
     return {
       cliente: (id) => (id ? c.get(id) : undefined),
       lead: (id) => (id ? l.get(id) : undefined),
@@ -194,7 +199,7 @@ export function WorkspaceProvider({
       produtorNome: (id) => (id && p.get(id)?.nome) || "—",
       meuProdutor: meu,
       produtorCorretora: casa,
-      produtorPadrao: (meu ?? casa)?.id ?? null,
+      produtorPadrao: (escolhido ?? meu ?? casa)?.id ?? null,
       rateio: (id) => rat.get(id) ?? [],
     };
   }, [ws]);

@@ -52,6 +52,8 @@ export function LerPdfDialog({ onClose }: { onClose: () => void }) {
   const { ws, openForm, openRecord, run, get } = useWorkspace();
   const [etapa, setEtapa] = useState<Etapa>({ tipo: "escolher" });
   const [arrastando, setArrastando] = useState(false);
+  /** Apólice anterior escolhida na tela ("" = seguro novo, sem renovação). */
+  const [anteriorId, setAnteriorId] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
   const uso = useQuery({
@@ -75,6 +77,7 @@ export function LerPdfDialog({ onClose }: { onClose: () => void }) {
         data: { arquivo: pedido.arquivo, texto: pedido.texto, imagens: pedido.imagens },
       });
       const plano = planejarLeitura(doc, ws, todayISO());
+      setAnteriorId(plano.anterior?.id ?? "");
       setEtapa({ tipo: "pronto", plano, arquivo });
       void qc.invalidateQueries({ queryKey: ["uso-leituras-ia"] });
     } catch (e) {
@@ -135,19 +138,25 @@ export function LerPdfDialog({ onClose }: { onClose: () => void }) {
     if (!ok) return;
 
     const base = plano.existente;
-    const anterior = plano.anterior;
-    const herdado = anterior
-      ? {
-          comissao_percentual:
-            (anterior as { comissao_percentual?: number | null }).comissao_percentual ?? null,
-          ...(ws.temProdutores && (anterior as { produtor_id?: string | null }).produtor_id
-            ? { produtor_id: (anterior as { produtor_id?: string | null }).produtor_id ?? null }
-            : {}),
-        }
-      : {};
+    // A escolha feita na tela vale mais que a sugestão: herda dados da anterior escolhida.
+    const anterior = plano.candidatosAnterior.find((a) => a.id === anteriorId) ?? null;
+    const daAnterior: Record<string, string | number | boolean | null> = {};
+    if (anterior) {
+      daAnterior["apolice_anterior_id"] = anterior.id;
+      if (anterior.comissao_percentual != null && plano.doc.comissao_percentual == null)
+        daAnterior["comissao_percentual"] = Number(anterior.comissao_percentual);
+      if (anterior.comissao_forma) daAnterior["comissao_forma"] = anterior.comissao_forma;
+      if (ws.temProdutores && anterior.produtor_id)
+        daAnterior["produtor_id"] = anterior.produtor_id;
+      const tf = anterior.dados_ramo?.["tipo_franquia"];
+      if (typeof tf === "string" && tf && !plano.doc.tipo_franquia)
+        daAnterior["ramo:tipo_franquia"] = tf;
+    }
+    const sugerida = { ...plano.apolice };
+    if (!anterior) delete sugerida["apolice_anterior_id"];
     const initial = {
-      ...herdado,
-      ...plano.apolice,
+      ...sugerida,
+      ...daAnterior,
       ...(clienteId ? { cliente_id: clienteId } : {}),
       ...(veiculoId ? { veiculo_id: veiculoId } : {}),
       ...(seguradoraId ? { seguradora_id: seguradoraId, seguradora: plano.seguradora.nome } : {}),
@@ -265,7 +274,12 @@ export function LerPdfDialog({ onClose }: { onClose: () => void }) {
             {etapa.passo}
           </div>
         ) : (
-          <Resumo plano={etapa.plano} arquivo={etapa.arquivo} />
+          <Resumo
+            plano={etapa.plano}
+            arquivo={etapa.arquivo}
+            anteriorId={anteriorId}
+            setAnteriorId={setAnteriorId}
+          />
         )}
 
         {etapa.tipo === "pronto" && (
@@ -290,6 +304,13 @@ export function LerPdfDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
+function cadastrar(cliente: boolean, veiculo: boolean): string {
+  if (cliente && veiculo) return "O cliente e o veículo serão cadastrados. ";
+  if (cliente) return "O cliente será cadastrado. ";
+  if (veiculo) return "O veículo será cadastrado. ";
+  return "";
+}
+
 function Linha({ rotulo, valor }: { rotulo: string; valor: React.ReactNode }) {
   if (valor === "" || valor == null) return null;
   return (
@@ -310,7 +331,17 @@ function Tag({ tom, children }: { tom: "novo" | "ok" | "aviso"; children: React.
   return <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${cls}`}>{children}</span>;
 }
 
-function Resumo({ plano, arquivo }: { plano: PlanoLeitura; arquivo: File }) {
+function Resumo({
+  plano,
+  arquivo,
+  anteriorId,
+  setAnteriorId,
+}: {
+  plano: PlanoLeitura;
+  arquivo: File;
+  anteriorId: string;
+  setAnteriorId: (id: string) => void;
+}) {
   const { get } = useWorkspace();
   const a = plano.apolice;
   const cli = plano.cliente.existente;
@@ -332,11 +363,35 @@ function Resumo({ plano, arquivo }: { plano: PlanoLeitura; arquivo: File }) {
           completar esse cadastro (sem duplicar).
         </p>
       )}
-      {plano.anterior && (
-        <p className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-          Renovação da apólice {numeroApolice(plano.anterior)} ({plano.anterior.seguradora}, vence{" "}
-          {dateBR(plano.anterior.vencimento)}). Ao salvar, ela fica como renovada.
-        </p>
+      {plano.candidatosAnterior.length > 0 && (
+        <label
+          className={`block rounded-md p-3 text-sm ${
+            anteriorId
+              ? "bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"
+              : "bg-muted/60"
+          }`}
+        >
+          <span className="mb-1 block font-medium">Renovação de qual apólice?</span>
+          <select
+            aria-label="Apólice anterior"
+            className="w-full rounded-md border bg-background px-2 py-1.5 text-sm text-foreground"
+            value={anteriorId}
+            onChange={(e) => setAnteriorId(e.target.value)}
+          >
+            <option value="">Não é renovação (seguro novo)</option>
+            {plano.candidatosAnterior.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.seguradora} {numeroApolice(a)} · {a.ramo} · vence {dateBR(a.vencimento)}
+              </option>
+            ))}
+          </select>
+          {anteriorId && (
+            <span className="mt-1 block text-xs">
+              Ao salvar, essa apólice sai das renovações (fica como renovada) e a comissão, a forma
+              de recebimento, o produtor e o tipo de franquia vêm dela.
+            </span>
+          )}
+        </label>
       )}
       {plano.endossoDe && (
         <p className="rounded-md bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-200">
@@ -438,7 +493,7 @@ function Resumo({ plano, arquivo }: { plano: PlanoLeitura; arquivo: File }) {
       <p className="text-xs text-muted-foreground">
         {plano.tipo === "endosso"
           ? "A ficha da apólice abre para você registrar o endosso."
-          : `${!cli && novoCli ? "O cliente" : ""}${!cli && novoCli && v?.novo ? " e o veículo" : !cli ? "" : v?.novo ? "O veículo" : ""}${(!cli && novoCli) || v?.novo ? " serão cadastrados e o" : "O"} formulário da apólice abre preenchido para você conferir e salvar.`}
+          : `${cadastrar(!cli && !!novoCli, !!v?.novo)}O formulário da apólice abre preenchido para você conferir e salvar.`}
       </p>
     </div>
   );

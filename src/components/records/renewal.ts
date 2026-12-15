@@ -3,14 +3,55 @@ import { useWorkspace } from "@/components/app/workspace-context";
 import { saveRecord, updateFields } from "@/lib/data/workspace";
 import { MOTIVOS_NAO_RENOVACAO, numeroApolice } from "@/lib/domain";
 import { itensDoRamo } from "@/lib/ramos";
-import { addYears, todayISO } from "@/lib/format";
+import { addYears, dateBR, todayISO } from "@/lib/format";
 import type { Apolice } from "@/lib/data/types";
 
 export function useRenewalActions() {
   const { ws, openForm, run, confirm, get } = useWorkspace();
 
-  /** Abre o cadastro da nova apólice já vinculada à anterior. Ao salvar, a anterior vira "Renovada". */
-  function renew(a: Apolice) {
+  /** Renovada: se a nova apólice já foi cadastrada (ex.: pelo PDF), só liga as duas; senão abre
+   * o cadastro da nova já vinculada à anterior. Ao salvar, a anterior vira "Renovada". */
+  async function renew(a: Apolice) {
+    const ligadas = new Set(ws.apolices.map((x) => x.apolice_anterior_id).filter(Boolean));
+    const dias = (x: string) => Math.abs(Date.parse(x) - Date.parse(a.vencimento)) / 86_400_000;
+    const jaCadastradas = ws.apolices.filter(
+      (x) =>
+        x.id !== a.id &&
+        x.cliente_id === a.cliente_id &&
+        !x.apolice_anterior_id &&
+        !ligadas.has(a.id) &&
+        x.status !== "Cancelada" &&
+        x.inicio >= a.inicio &&
+        dias(x.inicio) <= 60,
+    );
+    if (jaCadastradas.length) {
+      const rotulo = (x: Apolice) =>
+        `Já cadastrada: ${x.seguradora} ${numeroApolice(x)} · ${x.ramo} · início ${dateBR(x.inicio)}`;
+      const NOVA = "Cadastrar uma apólice nova";
+      const escolha = await confirm({
+        title: "Esta renovação já foi cadastrada?",
+        description: `${get.clienteNome(a.cliente_id)} tem apólice cadastrada perto do vencimento desta. Escolha qual é a renovada para ligar as duas (a anterior sai da lista de renovações).`,
+        confirmLabel: "Continuar",
+        choices: [...jaCadastradas.map(rotulo), NOVA],
+        choiceLabel: "Apólice renovada",
+      });
+      if (escolha === false) return;
+      const nova = jaCadastradas.find((x) => escolha.startsWith(rotulo(x)));
+      if (nova) {
+        await run(async () => {
+          await updateFields("apolices", nova.id, { apolice_anterior_id: a.id });
+          await updateFields("apolices", a.id, {
+            status: "Renovada",
+            renovacao_status: "Renovada",
+          });
+        }, "Renovação registrada.");
+        return;
+      }
+    }
+    abrirRenovacao(a);
+  }
+
+  function abrirRenovacao(a: Apolice) {
     openForm({
       table: "apolices",
       title: "Registrar apólice renovada",

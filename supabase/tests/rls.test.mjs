@@ -422,6 +422,12 @@ ok((await as(admA, `SELECT count(*)::int n FROM pacotes_ia`)).rows[0].n === 1, '
 ok(!!(await fails_(admA, `INSERT INTO pacotes_ia(empresa_id,mp_payment_id,leituras) VALUES ($1,'333',999)`, [pa.empresa_id])), 'corretora não cria pacote sem pagar');
 ok(!!(await fails_db(`INSERT INTO pacotes_ia(empresa_id,mp_payment_id,leituras) VALUES ('${pa.empresa_id}','111',50)`)), 'o mesmo pagamento não credita duas vezes');
 
+console.log('\n# Produtor padrão');
+const ppA = (await as(admA, `SELECT id FROM produtores WHERE empresa_id=$1 LIMIT 1`, [pa.empresa_id])).rows[0]?.id;
+const ppB = (await as(admB, `SELECT id FROM produtores WHERE empresa_id=$1 LIMIT 1`, [pb.empresa_id])).rows[0]?.id;
+if (ppA) { await as(admA, `UPDATE empresas SET produtor_padrao_id=$1 WHERE id=$2`, [ppA, pa.empresa_id]); ok((await db.query(`SELECT produtor_padrao_id FROM empresas WHERE id=$1`, [pa.empresa_id])).rows[0].produtor_padrao_id === ppA, 'admin escolhe o produtor padrão da corretora'); }
+if (ppB) ok(!!(await fails_(admA, `UPDATE empresas SET produtor_padrao_id=$1 WHERE id=$2`, [ppB, pa.empresa_id])), 'não aceita produtor de outra corretora');
+
 console.log('\n# Excluir minha conta');
 ok(/único administrador/.test(await fails_(admA, `SELECT excluir_minha_conta()`) || ''), 'único admin com outros usuários precisa promover alguém antes');
 const r1 = (await as(corA, `SELECT excluir_minha_conta() r`)).rows[0].r;

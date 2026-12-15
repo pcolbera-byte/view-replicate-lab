@@ -39,6 +39,7 @@ import { validateDocument, validateEmail } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 import { impostoComissao } from "@/lib/domain";
 import { BaixaAutomaticaField } from "./baixa-automatica";
+import { ProdutorPadraoField } from "./produtor-padrao";
 import { DoisFatoresConta, DoisFatoresEquipe } from "@/features/seguranca/conta-2fa";
 import { AparelhosConta, InatividadeField } from "@/features/seguranca/aparelhos";
 import { ImportacaoSection } from "@/features/importacao/importacao-section";
@@ -705,6 +706,7 @@ function PreferenciasSection() {
         </Field>
         {"imposto_comissao" in ws.empresa && <ImpostoComissaoField />}
         {"baixa_automatica" in ws.empresa && <BaixaAutomaticaField />}
+        {ws.temProdutores && "produtor_padrao_id" in ws.empresa && <ProdutorPadraoField />}
         {"sessao_inatividade_min" in ws.empresa && <InatividadeField />}
         <div className="rounded-md bg-muted p-3 text-sm text-muted-foreground">
           Notificações internas (sino no topo) avisam sobre: vencimentos em 7 dias, apólices
