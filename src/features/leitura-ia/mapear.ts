@@ -182,7 +182,16 @@ export function tipoFranquiaValido(t: string): string {
 
 const somaLinhas = (...l: string[]) => l.filter(Boolean).join("\n");
 
-export function planejarLeitura(bruto: LeituraDoc, base: BaseLeitura, hoje: string): PlanoLeitura {
+export function planejarLeitura(
+  bruto: LeituraDoc,
+  base: BaseLeitura,
+  hoje: string,
+  /** Aberto pelo botão "Renovada" de uma apólice: cliente e apólice anterior já definidos. */
+  renovacaoDeId?: string | null,
+): PlanoLeitura {
+  const renovacaoDe = renovacaoDeId
+    ? (base.apolices.find((a) => a.id === renovacaoDeId) ?? null)
+    : null;
   const doc = bruto;
   const avisos = [
     ...(Array.isArray(doc.avisos) ? doc.avisos.filter((a) => typeof a === "string") : []),
@@ -204,7 +213,20 @@ export function planejarLeitura(bruto: LeituraDoc, base: BaseLeitura, hoje: stri
   // Cliente (pelo CPF/CNPJ; sem documento, pelo nome exato)
   const p = doc.segurado ?? {};
   const docCli = onlyDigits(p.documento);
+  const clienteDaRenovacao = renovacaoDe
+    ? (base.clientes.find((c) => c.id === renovacaoDe.cliente_id) ?? null)
+    : null;
+  if (
+    clienteDaRenovacao &&
+    docCli.length >= 11 &&
+    onlyDigits(clienteDaRenovacao.documento) &&
+    onlyDigits(clienteDaRenovacao.documento) !== docCli
+  )
+    avisos.push(
+      `O CPF/CNPJ do PDF é diferente do cadastro de ${clienteDaRenovacao.nome}. Confira se é o PDF certo.`,
+    );
   const clienteExistente =
+    clienteDaRenovacao ||
     (docCli.length >= 11 && base.clientes.find((c) => onlyDigits(c.documento) === docCli)) ||
     (!docCli &&
       txt(p.nome) &&
@@ -291,7 +313,7 @@ export function planejarLeitura(bruto: LeituraDoc, base: BaseLeitura, hoje: stri
   const cliId = clienteExistente?.id ?? null;
 
   // Já existe? (a proposta cadastrada agora virou apólice, ou o mesmo documento de novo)
-  const existente =
+  const existenteBruto =
     tipo === "endosso"
       ? null
       : (numeroApolice && base.apolices.find((a) => mesmoNumero(a.numero, numeroApolice))) ||
@@ -302,6 +324,8 @@ export function planejarLeitura(bruto: LeituraDoc, base: BaseLeitura, hoje: stri
               (!cliId || a.cliente_id === cliId),
           )) ||
         null;
+  // A apólice que está sendo renovada nunca é "a mesma" que a nova.
+  const existente = existenteBruto && existenteBruto.id !== renovacaoDe?.id ? existenteBruto : null;
 
   // Endosso: a apólice alterada.
   const endossoDe =
@@ -336,8 +360,8 @@ export function planejarLeitura(bruto: LeituraDoc, base: BaseLeitura, hoje: stri
               dist(a.vencimento) <= 60,
           )
           .sort((a, b) => dist(a.vencimento) - dist(b.vencimento));
-  let anterior: PlanoLeitura["anterior"] = null;
-  if (!existente && tipo !== "endosso") {
+  let anterior: PlanoLeitura["anterior"] = renovacaoDe;
+  if (!anterior && !existente && tipo !== "endosso") {
     if (txt(doc.apolice_anterior))
       anterior = base.apolices.find((a) => mesmoNumero(a.numero, doc.apolice_anterior)) ?? null;
     anterior ??=

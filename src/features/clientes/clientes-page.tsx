@@ -1,3 +1,4 @@
+import { LerPdfButton } from "@/features/leitura-ia/ler-pdf";
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Building2, Plus, Upload, User2 } from "lucide-react";
@@ -72,9 +73,12 @@ export function ClientesPage() {
         title="Clientes"
         description={`${ws.clientes.length} clientes · ${ws.clientes.filter((c) => ws.apolices.some((a) => a.cliente_id === c.id && isActivePolicy(a))).length} com apólice vigente`}
         actions={
-          <Button onClick={() => openForm({ table: "clientes", onSaved: open })}>
-            <Plus /> Novo cliente
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <LerPdfButton rotulo="Cliente e apólice pelo PDF" />
+            <Button onClick={() => openForm({ table: "clientes", onSaved: open })}>
+              <Plus /> Novo cliente
+            </Button>
+          </div>
         }
       />
       <div className="mb-4 flex flex-col gap-2 lg:flex-row">

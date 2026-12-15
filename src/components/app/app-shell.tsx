@@ -34,7 +34,8 @@ import { SegurancaSessao } from "@/features/seguranca/sessao";
 import { NotificationBell } from "./notifications";
 import { MOBILE_TABS, navPara } from "./navigation";
 import { RecordForm } from "@/components/forms/record-form";
-import { LerPdfDialog } from "@/features/leitura-ia/ler-pdf";
+import { LerPdfHost } from "@/features/leitura-ia/ler-pdf";
+import { abrirLeituraPdf } from "@/features/leitura-ia/abrir";
 import { RecordDrawer } from "@/components/records/record-drawer";
 import { ConfirmDialog } from "@/components/shared/panel";
 import { Avatar } from "@/components/shared/ui";
@@ -88,6 +89,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Header />
           <OfflineBanner />
           <BaixaAutomaticaRunner />
+          <LerPdfHost />
           <SegurancaSessao />
           <TesteBanner />
           <BackupLembrete />
@@ -368,18 +370,16 @@ function QuickAdd() {
   const { openForm } = useWorkspace();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-  const [lerPdf, setLerPdf] = useState(false);
   const actions = [
     { label: "Novo lead", icon: Target, run: () => openForm({ table: "leads" }) },
     { label: "Novo cliente", icon: UserPlus, run: () => openForm({ table: "clientes" }) },
     { label: "Nova apólice", icon: FilePlus2, run: () => openForm({ table: "apolices" }) },
-    { label: "Apólice pelo PDF (IA)", icon: Sparkles, run: () => setLerPdf(true) },
+    { label: "Apólice pelo PDF (IA)", icon: Sparkles, run: () => abrirLeituraPdf() },
     { label: "Nova tarefa", icon: CalendarPlus, run: () => openForm({ table: "tarefas" }) },
     { label: "Renovações", icon: RefreshCw, run: () => navigate({ to: "/renovacoes" }) },
   ];
   return (
     <div className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom))] right-4 z-30 lg:bottom-8 lg:right-8">
-      {lerPdf && <LerPdfDialog onClose={() => setLerPdf(false)} />}
       {open && <div className="fixed inset-0" onClick={() => setOpen(false)} />}
       {open && (
         <div className="absolute bottom-16 right-0 w-52 rounded-lg border bg-card p-1.5 shadow-xl">

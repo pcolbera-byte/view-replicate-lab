@@ -3,7 +3,8 @@ import { useWorkspace } from "@/components/app/workspace-context";
 import { saveRecord, updateFields } from "@/lib/data/workspace";
 import { MOTIVOS_NAO_RENOVACAO, numeroApolice } from "@/lib/domain";
 import { itensDoRamo } from "@/lib/ramos";
-import { addYears, dateBR, todayISO } from "@/lib/format";
+import { addYears, dateBR, normalize, onlyDigits, todayISO } from "@/lib/format";
+import { abrirLeituraPdf } from "@/features/leitura-ia/abrir";
 import type { Apolice } from "@/lib/data/types";
 
 export function useRenewalActions() {
@@ -12,41 +13,59 @@ export function useRenewalActions() {
   /** Renovada: se a nova apólice já foi cadastrada (ex.: pelo PDF), só liga as duas; senão abre
    * o cadastro da nova já vinculada à anterior. Ao salvar, a anterior vira "Renovada". */
   async function renew(a: Apolice) {
+    // O mesmo cliente, ou um cadastro repetido dele (mesmo CPF/CNPJ ou mesmo nome).
+    const dono = get.cliente(a.cliente_id);
+    const docDono = onlyDigits(dono?.documento);
+    const mesmoCliente = (id: string) => {
+      if (id === a.cliente_id) return true;
+      const c = get.cliente(id);
+      if (!c || !dono) return false;
+      return docDono.length >= 11
+        ? onlyDigits(c.documento) === docDono
+        : normalize(c.nome).trim() === normalize(dono.nome).trim();
+    };
     const ligadas = new Set(ws.apolices.map((x) => x.apolice_anterior_id).filter(Boolean));
     const dias = (x: string) => Math.abs(Date.parse(x) - Date.parse(a.vencimento)) / 86_400_000;
     const jaCadastradas = ws.apolices.filter(
       (x) =>
         x.id !== a.id &&
-        x.cliente_id === a.cliente_id &&
+        mesmoCliente(x.cliente_id) &&
         !x.apolice_anterior_id &&
         !ligadas.has(a.id) &&
         x.status !== "Cancelada" &&
         x.inicio >= a.inicio &&
         dias(x.inicio) <= 60,
     );
-    if (jaCadastradas.length) {
-      const rotulo = (x: Apolice) =>
-        `Já cadastrada: ${x.seguradora} ${numeroApolice(x)} · ${x.ramo} · início ${dateBR(x.inicio)}`;
-      const NOVA = "Cadastrar uma apólice nova";
-      const escolha = await confirm({
-        title: "Esta renovação já foi cadastrada?",
-        description: `${get.clienteNome(a.cliente_id)} tem apólice cadastrada perto do vencimento desta. Escolha qual é a renovada para ligar as duas (a anterior sai da lista de renovações).`,
-        confirmLabel: "Continuar",
-        choices: [...jaCadastradas.map(rotulo), NOVA],
-        choiceLabel: "Apólice renovada",
-      });
-      if (escolha === false) return;
-      const nova = jaCadastradas.find((x) => escolha.startsWith(rotulo(x)));
-      if (nova) {
-        await run(async () => {
-          await updateFields("apolices", nova.id, { apolice_anterior_id: a.id });
-          await updateFields("apolices", a.id, {
-            status: "Renovada",
-            renovacao_status: "Renovada",
-          });
-        }, "Renovação registrada.");
-        return;
-      }
+    const rotulo = (x: Apolice) =>
+      `Já cadastrada: ${x.seguradora} ${numeroApolice(x)} · ${x.ramo} · início ${dateBR(x.inicio)}${
+        x.cliente_id !== a.cliente_id ? " (cadastro repetido do cliente)" : ""
+      }`;
+    const PDF = "Importar do PDF da renovação (leitura com IA)";
+    const MANUAL = "Cadastrar manualmente";
+    const escolha = await confirm({
+      title: `Renovação de ${get.clienteNome(a.cliente_id)}`,
+      description: jaCadastradas.length
+        ? "Este cliente já tem apólice cadastrada perto do vencimento desta. Se for a renovada, escolha para ligar as duas (a anterior sai da lista de renovações). Ou cadastre a nova."
+        : "Como você quer cadastrar a apólice renovada?",
+      confirmLabel: "Continuar",
+      choices: [...jaCadastradas.map(rotulo), PDF, MANUAL],
+      choiceLabel: "Apólice renovada",
+    });
+    if (escolha === false) return;
+    const nova = jaCadastradas.find((x) => escolha.startsWith(rotulo(x)));
+    if (nova) {
+      await run(async () => {
+        await updateFields("apolices", nova.id, { apolice_anterior_id: a.id });
+        await updateFields("apolices", a.id, {
+          status: "Renovada",
+          renovacao_status: "Renovada",
+        });
+      }, "Renovação registrada.");
+      return;
+    }
+    if (escolha.startsWith(PDF)) {
+      abrirLeituraPdf({ renovacaoDe: a.id });
+      return;
     }
     abrirRenovacao(a);
   }

@@ -1,7 +1,7 @@
 // "Ler PDF": o corretor escolhe a proposta / apólice / endosso em PDF, a IA lê, ele confere o
 // resumo e o cadastro abre preenchido. Cliente e veículo novos são cadastrados antes. O PDF
 // não é guardado. Cada corretora tem um limite de leituras por mês.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Loader2, Sparkles, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import { saveCoberturas, saveRecord } from "@/lib/data/workspace";
 import { dateBR, money, todayISO } from "@/lib/format";
 import { numeroApolice } from "@/lib/domain";
 import { lerDocumentoSeguro, usoLeiturasIa } from "./leitura.functions";
+import { abrirLeituraPdf, ouvirLeituraPdf, type PedidoLeituraPdf } from "./abrir";
 import { ComprarPacoteButton } from "./leituras-card";
 import { isNativeApp } from "@/lib/native";
 import { planejarLeitura, type PlanoLeitura } from "./mapear";
@@ -36,19 +37,35 @@ const NOME_TIPO: Record<PlanoLeitura["tipo"], string> = {
   outro: "Documento",
 };
 
-export function LerPdfButton({ variant = "outline" }: { variant?: "outline" | "default" }) {
-  const [aberto, setAberto] = useState(false);
+export function LerPdfButton({
+  variant = "outline",
+  rotulo = "Ler PDF",
+}: {
+  variant?: "outline" | "default";
+  rotulo?: string;
+}) {
   return (
-    <>
-      <Button variant={variant} onClick={() => setAberto(true)}>
-        <Sparkles /> Ler PDF
-      </Button>
-      {aberto && <LerPdfDialog onClose={() => setAberto(false)} />}
-    </>
+    <Button variant={variant} onClick={() => abrirLeituraPdf()}>
+      <Sparkles /> {rotulo}
+    </Button>
   );
 }
 
-export function LerPdfDialog({ onClose }: { onClose: () => void }) {
+/** Fica no layout e abre o diálogo quando alguém chama abrirLeituraPdf(). */
+export function LerPdfHost() {
+  const [pedido, setPedido] = useState<PedidoLeituraPdf | null>(null);
+  useEffect(() => ouvirLeituraPdf((p) => setPedido(p)), []);
+  if (!pedido) return null;
+  return <LerPdfDialog renovacaoDe={pedido.renovacaoDe} onClose={() => setPedido(null)} />;
+}
+
+export function LerPdfDialog({
+  onClose,
+  renovacaoDe,
+}: {
+  onClose: () => void;
+  renovacaoDe?: string | undefined;
+}) {
   const { ws, openForm, openRecord, run, get } = useWorkspace();
   const [etapa, setEtapa] = useState<Etapa>({ tipo: "escolher" });
   const [arrastando, setArrastando] = useState(false);
@@ -76,7 +93,7 @@ export function LerPdfDialog({ onClose }: { onClose: () => void }) {
       const doc = await lerDocumentoSeguro({
         data: { arquivo: pedido.arquivo, texto: pedido.texto, imagens: pedido.imagens },
       });
-      const plano = planejarLeitura(doc, ws, todayISO());
+      const plano = planejarLeitura(doc, ws, todayISO(), renovacaoDe);
       setAnteriorId(plano.anterior?.id ?? "");
       setEtapa({ tipo: "pronto", plano, arquivo });
       void qc.invalidateQueries({ queryKey: ["uso-leituras-ia"] });
@@ -175,7 +192,9 @@ export function LerPdfDialog({ onClose }: { onClose: () => void }) {
       ...(base ? { id: base.id } : {}),
       title: base
         ? "Completar apólice com o PDF"
-        : `Cadastrar ${NOME_TIPO[plano.tipo].toLowerCase()} lida do PDF`,
+        : anterior
+          ? "Registrar apólice renovada (lida do PDF)"
+          : `Cadastrar ${NOME_TIPO[plano.tipo].toLowerCase()} lida do PDF`,
       initial,
       ...(anterior ? { rateio: get.rateio(anterior.id) } : {}),
       onSaved: (id) => {
@@ -191,7 +210,10 @@ export function LerPdfDialog({ onClose }: { onClose: () => void }) {
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="size-5 text-primary" /> Ler proposta, apólice ou endosso (PDF)
+            <Sparkles className="size-5 text-primary" />{" "}
+            {renovacaoDe
+              ? `Renovação de ${get.clienteNome(get.apolice(renovacaoDe)?.cliente_id)} pelo PDF`
+              : "Ler proposta, apólice ou endosso (PDF)"}
           </DialogTitle>
           <DialogDescription>
             A IA lê o PDF e preenche o cadastro. Você confere tudo antes de salvar.
