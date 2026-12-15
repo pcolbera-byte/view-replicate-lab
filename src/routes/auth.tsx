@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { authErrorMessage } from "@/lib/auth-errors";
 import { pageHead } from "@/lib/seo";
 import { isNativeApp } from "@/lib/native";
+import { CampoArmadilha, NaoSouRobo } from "@/components/auth/nao-sou-robo";
 
 export const Route = createFileRoute("/auth")({
   staticData: { sitemap: false },
@@ -29,6 +30,9 @@ function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "error" | "ok"; text: string } | null>(null);
   const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [humano, setHumano] = useState(false);
+  const [pedirHumano, setPedirHumano] = useState(false);
+  const [armadilha, setArmadilha] = useState("");
   // O Google não permite login dentro do app nativo (WebView); lá fica só e-mail e senha.
   const [native, setNative] = useState(false);
 
@@ -57,6 +61,10 @@ function AuthPage() {
     e.preventDefault();
     setNotice(null);
     setNeedsConfirm(false);
+    if (!humano) return setPedirHumano(true);
+    // Robô que preencheu o campo invisível: responde como erro comum, sem enviar nada.
+    if (armadilha)
+      return setNotice({ tone: "error", text: "Não foi possível continuar. Tente novamente." });
     if (mode === "register") {
       if (password.length < 8)
         return setNotice({ tone: "error", text: "A senha precisa ter pelo menos 8 caracteres." });
@@ -250,6 +258,8 @@ function AuthPage() {
                 />
               </label>
             )}
+            <CampoArmadilha valor={armadilha} onChange={setArmadilha} />
+            <NaoSouRobo ok={humano} onChange={setHumano} erro={pedirHumano} />
             {notice && (
               <Notice tone={notice.tone}>
                 {notice.text}
