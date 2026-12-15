@@ -10,6 +10,7 @@ import { pageHead } from "@/lib/seo";
 import { isNativeApp } from "@/lib/native";
 
 export const Route = createFileRoute("/auth")({
+  staticData: { sitemap: false },
   head: () => pageHead("Entrar", "Acesse a gestão segura da sua corretora de seguros."),
   component: AuthPage,
 });

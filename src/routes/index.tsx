@@ -6,6 +6,7 @@ const descricao =
   "Clientes, apólices, renovações, parcelas e comissões da sua corretora num só lugar. Teste grátis.";
 
 export const Route = createFileRoute("/")({
+  staticData: { sitemap: true },
   head: () => ({
     meta: [
       { title: titulo },

@@ -4,6 +4,7 @@ import { LEGAL } from "@/lib/legal";
 import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/termos")({
+  staticData: { sitemap: true },
   head: () => pageHead("Termos de uso", "Condições de uso do Corretix."),
   component: Termos,
 });

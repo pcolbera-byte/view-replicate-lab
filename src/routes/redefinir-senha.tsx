@@ -9,8 +9,12 @@ import { AuthLayout, Notice } from "@/components/auth/auth-layout";
 // Destino do link "Esqueceu a senha?". O supabase-js lê o token do link e abre uma sessão de recuperação;
 // aqui o usuário define a nova senha antes de entrar.
 export const Route = createFileRoute("/redefinir-senha")({
+  staticData: { sitemap: false },
   ssr: false,
-  head: () => pageHead("Nova senha"),
+  head: () => {
+    const head = pageHead("Nova senha");
+    return { ...head, meta: [...head.meta, { name: "robots", content: "noindex" }] };
+  },
   component: ResetPassword,
 });
 

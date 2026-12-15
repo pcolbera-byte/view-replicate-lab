@@ -18,6 +18,7 @@ const TABS: SettingsTab[] = [
 ];
 
 export const Route = createFileRoute("/_authenticated/configuracoes")({
+  staticData: { sitemap: false },
   validateSearch: (s: Record<string, unknown>): { aba?: SettingsTab | undefined } =>
     TABS.includes(s["aba"] as SettingsTab) ? { aba: s["aba"] as SettingsTab } : {},
   head: () => pageHead("Configurações"),

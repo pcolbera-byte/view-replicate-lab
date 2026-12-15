@@ -4,6 +4,7 @@ import { LEGAL } from "@/lib/legal";
 import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/excluir-conta")({
+  staticData: { sitemap: true },
   head: () => pageHead("Excluir conta", "Como excluir sua conta do Corretix e os seus dados."),
   component: ExcluirConta,
 });

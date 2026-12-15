@@ -6,6 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 // Os dados recebidos nunca são usados diretamente: a assinatura é sempre reconsultada no
 // Mercado Pago com a credencial da conta.
 export const Route = createFileRoute("/api/mercadopago")({
+  staticData: { sitemap: false },
   server: {
     handlers: {
       POST: async ({ request }) => {

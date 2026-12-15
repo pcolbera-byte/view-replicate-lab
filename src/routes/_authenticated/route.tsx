@@ -7,6 +7,7 @@ import { pendencia2fa } from "@/features/seguranca/dois-fatores";
 // Todas as páginas operacionais exigem login. Os dados só são lidos no navegador (ssr: false),
 // com a sessão do usuário; o isolamento por corretora é garantido pelo RLS do banco.
 export const Route = createFileRoute("/_authenticated")({
+  staticData: { sitemap: "exclude-subtree" },
   ssr: false,
   beforeLoad: async () => {
     const { data, error } = await supabase.auth.getSession();

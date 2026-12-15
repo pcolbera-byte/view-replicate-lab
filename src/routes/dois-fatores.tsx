@@ -10,6 +10,7 @@ import { confirmarCodigo, fatorAtivo, pendencia2fa } from "@/features/seguranca/
 
 // Segunda etapa do login: código do aplicativo autenticador (ou ativação, quando a corretora exige).
 export const Route = createFileRoute("/dois-fatores")({
+  staticData: { sitemap: false },
   ssr: false,
   head: () => pageHead("Verificação em duas etapas"),
   component: DoisFatores,
