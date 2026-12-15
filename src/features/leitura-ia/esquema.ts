@@ -1,6 +1,7 @@
 // Leitura de proposta / apólice / endosso em PDF com IA: o formato que a IA devolve.
 // Compartilhado entre o servidor (pede à IA) e a tela (confere e preenche o cadastro).
 import { PAYMENT_METHODS, RAMOS } from "@/lib/domain";
+import { LEITURAS_IA } from "@/lib/plano";
 
 export type PessoaLida = {
   tipo?: "PF" | "PJ" | "";
@@ -226,7 +227,7 @@ export const LIMITES_LEITURA = {
 } as const;
 
 /** Leituras por corretora por mês, quando o dono não definiu outro limite para ela. */
-export const LIMITE_PADRAO_MES = 30;
+export const LIMITE_PADRAO_MES: number = LEITURAS_IA.incluidasMes;
 
 /** Início do mês corrente no horário de Brasília (UTC−3), em ISO. */
 export function inicioDoMesSP(agora = new Date()): string {
@@ -234,4 +235,5 @@ export function inicioDoMesSP(agora = new Date()): string {
   return new Date(Date.UTC(sp.getUTCFullYear(), sp.getUTCMonth(), 1, 3)).toISOString();
 }
 
-export type UsoLeituras = { usadas: number; limite: number };
+/** usadas/limite: do mês (incluídas no plano). extras: saldo de pacotes comprados. */
+export type UsoLeituras = { usadas: number; limite: number; extras: number };

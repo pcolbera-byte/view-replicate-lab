@@ -417,6 +417,10 @@ await db.query(`INSERT INTO leituras_ia(empresa_id,user_id,paginas,tipo_document
 ok((await as(admA, `SELECT count(*)::int n FROM leituras_ia`)).rows[0].n === 1, 'cada corretora vê só as próprias leituras');
 ok(!!(await fails_(admA, `INSERT INTO leituras_ia(empresa_id,paginas) VALUES ($1,1)`, [pa.empresa_id])), 'usuário não grava leituras (só o servidor)');
 ok(!!(await fails_(admA, `UPDATE empresas SET limite_leituras_ia=9999 WHERE id=$1`, [pa.empresa_id])), 'corretora não altera o próprio limite de leituras');
+await db.query(`INSERT INTO pacotes_ia(empresa_id,mp_payment_id,leituras,valor) VALUES ($1,'111',50,19.9),($2,'222',50,19.9)`, [pa.empresa_id, pb.empresa_id]);
+ok((await as(admA, `SELECT count(*)::int n FROM pacotes_ia`)).rows[0].n === 1, 'cada corretora vê só os próprios pacotes');
+ok(!!(await fails_(admA, `INSERT INTO pacotes_ia(empresa_id,mp_payment_id,leituras) VALUES ($1,'333',999)`, [pa.empresa_id])), 'corretora não cria pacote sem pagar');
+ok(!!(await fails_db(`INSERT INTO pacotes_ia(empresa_id,mp_payment_id,leituras) VALUES ('${pa.empresa_id}','111',50)`)), 'o mesmo pagamento não credita duas vezes');
 
 console.log('\n# Excluir minha conta');
 ok(/único administrador/.test(await fails_(admA, `SELECT excluir_minha_conta()`) || ''), 'único admin com outros usuários precisa promover alguém antes');

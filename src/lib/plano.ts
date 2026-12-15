@@ -9,6 +9,13 @@ export const PLANO = {
   toleranciaDias: 5,
 } as const;
 
+/** Leituras de PDF com IA: incluídas por mês no plano e pacote avulso para o excedente.
+ * O pacote é pago uma vez (Mercado Pago) e as leituras não vencem. */
+export const LEITURAS_IA = {
+  incluidasMes: 30,
+  pacote: { leituras: 50, valor: 19.9 },
+} as const;
+
 export type Assinatura = {
   empresa_id: string;
   status: "teste" | "pendente" | "ativa" | "atrasada" | "cancelada" | "isenta";

@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 // Notificações (webhooks) do Mercado Pago. Configure no painel do Mercado Pago:
-//   URL: https://corretix.com.br/api/mercadopago   Eventos: "Planos e assinaturas"
+//   URL: https://corretix.com.br/api/mercadopago   Eventos: "Planos e assinaturas" e "Pagamentos"
+// (pagamentos avulsos — pacotes de leituras de PDF com IA — também avisam por notification_url).
 // Os dados recebidos nunca são usados diretamente: a assinatura é sempre reconsultada no
 // Mercado Pago com a credencial da conta.
 export const Route = createFileRoute("/api/mercadopago")({
@@ -24,6 +25,9 @@ export const Route = createFileRoute("/api/mercadopago")({
         try {
           if (tipo === "subscription_preapproval" || tipo === "preapproval") {
             await db.salvarPreapproval(await mp.buscarPreapproval(id));
+          } else if (tipo === "payment") {
+            const pacotes = await import("@/lib/billing/pacotes-ia.server");
+            await pacotes.creditarPacote(await mp.buscarPagamento(id));
           } else if (tipo === "subscription_authorized_payment") {
             const pagamento = await mp.buscarPagamentoAutorizado(id);
             await db.registrarPagamento(pagamento);

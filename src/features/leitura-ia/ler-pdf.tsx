@@ -19,6 +19,8 @@ import { saveCoberturas, saveRecord } from "@/lib/data/workspace";
 import { dateBR, money, todayISO } from "@/lib/format";
 import { numeroApolice } from "@/lib/domain";
 import { lerDocumentoSeguro, usoLeiturasIa } from "./leitura.functions";
+import { ComprarPacoteButton } from "./leituras-card";
+import { isNativeApp } from "@/lib/native";
 import { planejarLeitura, type PlanoLeitura } from "./mapear";
 
 type Etapa =
@@ -57,7 +59,7 @@ function LerPdfDialog({ onClose }: { onClose: () => void }) {
     queryFn: () => usoLeiturasIa(),
     staleTime: 0,
   });
-  const esgotado = !!uso.data && uso.data.usadas >= uso.data.limite;
+  const esgotado = !!uso.data && uso.data.usadas >= uso.data.limite && uso.data.extras <= 0;
 
   async function ler(arquivo: File) {
     if (!/\.pdf$/i.test(arquivo.name) && arquivo.type !== "application/pdf") {
@@ -187,17 +189,26 @@ function LerPdfDialog({ onClose }: { onClose: () => void }) {
             {uso.data && (
               <span className="mt-1 block text-xs" data-testid="uso-ia">
                 Leituras este mês: {uso.data.usadas} de {uso.data.limite}
+                {uso.data.extras > 0 ? ` · ${uso.data.extras} extras disponíveis` : ""}
               </span>
             )}
           </DialogDescription>
         </DialogHeader>
 
         {esgotado && etapa.tipo !== "pronto" ? (
-          <p className="rounded-md bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-            {uso.data?.limite === 0
-              ? "A leitura de PDF não está liberada para esta corretora."
-              : `As ${uso.data?.limite} leituras deste mês já foram usadas. Elas voltam no dia 1º; até lá, cadastre pelo botão “Nova apólice”.`}
-          </p>
+          <div className="space-y-3 rounded-md bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+            <p>
+              {uso.data?.limite === 0
+                ? "A leitura de PDF não está liberada para esta corretora."
+                : `As ${uso.data?.limite} leituras incluídas neste mês já foram usadas. Elas voltam no dia 1º. Para continuar agora, compre um pacote avulso (as leituras extras não vencem).`}
+            </p>
+            {uso.data?.limite !== 0 &&
+              (ws.isAdmin && !isNativeApp() ? (
+                <ComprarPacoteButton />
+              ) : (
+                <p className="text-xs">Peça ao administrador da corretora para comprar o pacote.</p>
+              ))}
+          </div>
         ) : etapa.tipo === "escolher" || etapa.tipo === "erro" ? (
           <div className="space-y-3">
             <button

@@ -128,3 +128,38 @@ export async function notificacaoValida(request: Request, dataId: string): Promi
   const b = Buffer.from(partes["v1"]);
   return a.length === b.length && timingSafeEqual(a, b);
 }
+
+// ---------- Pagamento avulso (pacote de leituras de PDF com IA) — Checkout Pro ----------
+export type Pagamento = {
+  id: number | string;
+  status: string;
+  external_reference?: string | null;
+  transaction_amount?: number;
+  date_approved?: string | null;
+};
+
+export function criarPreferencia(opts: {
+  titulo: string;
+  valor: number;
+  referencia: string;
+  voltarPara: string;
+  avisos: string;
+  email?: string | undefined;
+}): Promise<{ id: string; init_point?: string }> {
+  return mp("/checkout/preferences", {
+    method: "POST",
+    idempotencia: opts.referencia,
+    body: JSON.stringify({
+      items: [{ title: opts.titulo, quantity: 1, unit_price: opts.valor, currency_id: "BRL" }],
+      external_reference: opts.referencia,
+      ...(opts.email ? { payer: { email: opts.email } } : {}),
+      back_urls: { success: opts.voltarPara, pending: opts.voltarPara, failure: opts.voltarPara },
+      auto_return: "approved",
+      notification_url: opts.avisos,
+      statement_descriptor: "CORRETIX",
+    }),
+  });
+}
+
+export const buscarPagamento = (id: string) =>
+  mp<Pagamento>(`/v1/payments/${encodeURIComponent(id)}`);

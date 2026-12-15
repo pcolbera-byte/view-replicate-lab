@@ -3,7 +3,9 @@
 // Fica registrado apenas que houve uma leitura (sem dados do cliente), para o limite mensal
 // de cada corretora (padrão ou o definido pelo dono da plataforma).
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { LEITURAS_IA } from "@/lib/plano";
 import {
   ESQUEMA_LEITURA,
   INSTRUCOES_LEITURA,
@@ -17,15 +19,24 @@ import {
 
 type Adm = (typeof import("@/integrations/supabase/client.server"))["supabaseAdmin"];
 
-/** Leituras usadas no mês e o limite da corretora. Sem a tabela ainda: 0 usadas. */
+/** Leituras do mês (incluídas no plano), limite da corretora e saldo de pacotes comprados.
+ * Sem as tabelas ainda: nada usado e sem pacotes. */
 async function usoDaEmpresa(adm: Adm, empresaId: string): Promise<UsoLeituras> {
   const padrao = Number(process.env["IA_LEITURAS_MES"] || LIMITE_PADRAO_MES);
-  const [usadas, emp] = await Promise.all([
+  const leituras = () =>
     adm
       .from("leituras_ia" as "profiles")
       .select("id", { count: "exact", head: true })
-      .eq("empresa_id", empresaId)
-      .gte("created_at" as never, inicioDoMesSP() as never),
+      .eq("empresa_id", empresaId);
+  const [doMes, extrasUsadas, pacotes, emp] = await Promise.all([
+    leituras()
+      .gte("created_at" as never, inicioDoMesSP() as never)
+      .eq("extra" as never, false as never),
+    leituras().eq("extra" as never, true as never),
+    adm
+      .from("pacotes_ia" as "profiles")
+      .select("leituras" as "id")
+      .eq("empresa_id", empresaId),
     adm
       .from("empresas")
       .select("limite_leituras_ia" as "id")
@@ -35,9 +46,16 @@ async function usoDaEmpresa(adm: Adm, empresaId: string): Promise<UsoLeituras> {
   const proprio = emp.error
     ? null
     : (emp.data as { limite_leituras_ia?: number | null } | null)?.limite_leituras_ia;
+  const compradas = pacotes.error
+    ? 0
+    : ((pacotes.data ?? []) as unknown as { leituras: number }[]).reduce(
+        (t, p) => t + Number(p.leituras || 0),
+        0,
+      );
   return {
-    usadas: usadas.error ? 0 : (usadas.count ?? 0),
+    usadas: doMes.error ? 0 : (doMes.count ?? 0),
     limite: typeof proprio === "number" ? proprio : padrao,
+    extras: Math.max(0, compradas - (extrasUsadas.error ? 0 : (extrasUsadas.count ?? 0))),
   };
 }
 
@@ -109,11 +127,10 @@ export const lerDocumentoSeguro = createServerFn({ method: "POST" })
     const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
     const empresaId = await empresaDoUsuario(adm, context.userId);
     const uso = await usoDaEmpresa(adm, empresaId);
-    if (uso.usadas >= uso.limite)
+    const extra = uso.usadas >= uso.limite;
+    if (extra && uso.extras <= 0)
       throw new Error(
-        uso.limite === 0
-          ? "A leitura de PDF não está liberada para esta corretora."
-          : `Limite de ${uso.limite} leituras deste mês atingido. Libera de novo no dia 1º; até lá, cadastre pelo formulário.`,
+        `As ${uso.limite} leituras deste mês já foram usadas. Compre um pacote extra ou aguarde o dia 1º.`,
       );
 
     const conteudo: (
@@ -177,6 +194,7 @@ export const lerDocumentoSeguro = createServerFn({ method: "POST" })
         paginas: data.imagens.length,
         tipo_documento: doc?.tipo_documento ?? "",
         modelo,
+        ...(extra ? { extra: true } : {}),
       } as never);
       if (doc) return doc;
       ultimoErro = "resposta sem dados";
@@ -184,4 +202,63 @@ export const lerDocumentoSeguro = createServerFn({ method: "POST" })
     }
     console.error("leitura IA falhou:", ultimoErro);
     throw new Error("Não foi possível ler o documento agora. Tente de novo em instantes.");
+  });
+
+async function exigirAdmin(adm: Adm, userId: string) {
+  const r = await adm
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId)
+    .eq("role", "admin")
+    .limit(1);
+  if (!r.data?.length) throw new Error("Só o administrador da corretora pode comprar leituras.");
+}
+
+function origem(): string {
+  const req = getRequest();
+  const fwd = req.headers.get("x-forwarded-host");
+  return fwd ? `https://${fwd}` : new URL(req.url).origin;
+}
+
+/** Abre o pagamento (Mercado Pago) de um pacote de leituras extras. */
+export const comprarPacoteIa = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
+    const empresaId = await empresaDoUsuario(adm, context.userId);
+    await exigirAdmin(adm, context.userId);
+    const { criarPreferencia } = await import("@/lib/billing/mercadopago.server");
+    const { referenciaPacote } = await import("@/lib/billing/pacotes-ia.server");
+    const { data: u } = await adm.auth.admin.getUserById(context.userId);
+    const base = origem();
+    const pref = await criarPreferencia({
+      titulo: `Corretix — ${LEITURAS_IA.pacote.leituras} leituras de PDF com IA`,
+      valor: LEITURAS_IA.pacote.valor,
+      referencia: referenciaPacote(empresaId),
+      voltarPara: `${base}/configuracoes?aba=assinatura&pacote_ia=1`,
+      avisos: `${base}/api/mercadopago?source_news=webhooks`,
+      email: u?.user?.email ?? undefined,
+    });
+    if (!pref.init_point) throw new Error("O Mercado Pago não devolveu o link de pagamento.");
+    return { url: pref.init_point };
+  });
+
+/** Na volta do Mercado Pago: confere o pagamento na hora (o aviso automático pode demorar). */
+export const confirmarPacoteIa = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { paymentId: string }) => {
+    const id = String(d?.paymentId ?? "");
+    if (!/^\d{1,20}$/.test(id)) throw new Error("Pagamento inválido.");
+    return { paymentId: id };
+  })
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
+    const empresaId = await empresaDoUsuario(adm, context.userId);
+    const { buscarPagamento } = await import("@/lib/billing/mercadopago.server");
+    const { creditarPacote, empresaDaReferencia } = await import("@/lib/billing/pacotes-ia.server");
+    const p = await buscarPagamento(data.paymentId);
+    if (empresaDaReferencia(p.external_reference) !== empresaId)
+      throw new Error("Este pagamento não é desta corretora.");
+    const creditado = !!(await creditarPacote(p));
+    return { status: p.status, creditado, uso: await usoDaEmpresa(adm, empresaId) };
   });

@@ -46,6 +46,7 @@ import { ExportarMaisSection } from "@/features/exportar-mais/exportar-mais-sect
 import { BackupSection } from "./backup-section";
 import { ProdutoresSection } from "@/features/produtores/produtores-section";
 import { AssinaturaSection } from "@/features/assinatura/assinatura-section";
+import { LeiturasIaCard } from "@/features/leitura-ia/leituras-card";
 import { PrivacidadeSection } from "./privacidade-section";
 
 export type SettingsTab =
@@ -142,7 +143,12 @@ export function ConfiguracoesPage({
               <AparelhosConta />
             </>
           )}
-          {tab === "assinatura" && <AssinaturaSection />}
+          {tab === "assinatura" && (
+            <>
+              <AssinaturaSection />
+              <LeiturasIaCard />
+            </>
+          )}
           {tab === "privacidade" && <PrivacidadeSection />}
           {tab === "backup" && ws.isAdmin && <BackupSection />}
           {tab === "importar" && ws.souDono && <ImportacaoSection />}

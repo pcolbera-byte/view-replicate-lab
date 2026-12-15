@@ -58,6 +58,12 @@ function Termos() {
         contratação. O cancelamento pode ser feito a qualquer momento, sem multa, e vale para o
         período seguinte.
       </p>
+      <p>
+        A leitura de PDF com inteligência artificial tem uma quantidade de leituras por mês incluída
+        no plano. Leituras além dessa quantidade dependem da compra de pacotes avulsos, pagos uma
+        vez, cujas leituras não vencem e não são reembolsáveis depois de usadas. Os dados lidos pela
+        IA devem ser conferidos pelo usuário antes de salvar.
+      </p>
       <H2>Disponibilidade e responsabilidade</H2>
       <p>
         Trabalhamos para manter o serviço disponível e seguro, mas podem ocorrer interrupções para
