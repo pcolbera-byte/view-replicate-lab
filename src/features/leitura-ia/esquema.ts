@@ -2,6 +2,7 @@
 // Compartilhado entre o servidor (pede à IA) e a tela (confere e preenche o cadastro).
 import { PAYMENT_METHODS, RAMOS } from "@/lib/domain";
 import { LEITURAS_IA } from "@/lib/plano";
+import { ENDOSSO_TIPOS } from "@/lib/data/types";
 
 export type PessoaLida = {
   tipo?: "PF" | "PJ" | "";
@@ -73,6 +74,9 @@ export type LeituraDoc = {
   primeiro_vencimento?: string;
   coberturas?: CoberturaLida[];
   endosso_descricao?: string;
+  endosso_tipo?: string;
+  tipo_operacao?: string;
+  endosso_inicio?: string;
   observacoes?: string;
   avisos?: string[];
 };
@@ -202,6 +206,17 @@ export const ESQUEMA_LEITURA = {
       },
     },
     endosso_descricao: s("Se for endosso: o que foi alterado, em uma frase"),
+    endosso_tipo: {
+      type: "string",
+      enum: [...ENDOSSO_TIPOS],
+      description: "Se for endosso: o tipo de alteração",
+    },
+    tipo_operacao: s(
+      "Tipo de operação / tipo de emissão como impresso (ex.: Seguro novo, Renovação, Substituição de veículo, Endosso de inclusão)",
+    ),
+    endosso_inicio: s(
+      "Se for endosso: início da vigência do endosso (data da alteração), AAAA-MM-DD",
+    ),
     observacoes: s(
       "Resumo curto do que vale anotar (assistência, carro reserva, vidros, valor de novo…), em até 3 linhas",
     ),
@@ -220,7 +235,8 @@ Regras:
 - "Número da apólice" de uma proposta de renovação é a apólice ANTERIOR: coloque em apolice_anterior, não em numero_apolice.
 - Não devolva dados de cartão de crédito, conta bancária, agência ou de terceiros pagadores.
 - Se não encontrar um campo, omita-o. Não invente.
-- Coberturas: só as contratadas, com limite e prêmio quando houver.`;
+- Coberturas: só as contratadas, com limite e prêmio quando houver.
+- ENDOSSO: se o "Tipo de operação" for substituição/troca de veículo, inclusão, exclusão, alteração ou endosso (mesmo numa "Proposta de Seguro"), se o documento tiver número de endosso diferente de zero, ou disser endosso / alteração / inclusão / exclusão / substituição / troca de veículo / cancelamento de uma apólice já emitida, tipo_documento = "endosso" (mesmo que o título diga "Apólice"). Nesse caso numero_apolice é o da apólice alterada, os valores (premio_liquido, iof, premio_total) são os do endosso (diferença; negativos se houver restituição) e veiculo é o veículo depois da alteração.`;
 
 /** Formato do pedido enviado ao servidor. */
 export type PedidoLeitura = {

@@ -19,6 +19,10 @@ import { saveCoberturas, saveRecord } from "@/lib/data/workspace";
 import { dateBR, money, todayISO } from "@/lib/format";
 import { numeroApolice } from "@/lib/domain";
 import { lerDocumentoSeguro, usoLeiturasIa } from "./leitura.functions";
+import { guardarEndossoPendente } from "./endosso-pendente";
+import { dataISO } from "./mapear";
+import { ENDOSSO_TIPOS } from "@/lib/data/types";
+import { normalize } from "@/lib/format";
 import { abrirLeituraPdf, ouvirLeituraPdf, type PedidoLeituraPdf } from "./abrir";
 import { ComprarPacoteButton } from "./leituras-card";
 import { isNativeApp } from "@/lib/native";
@@ -71,6 +75,8 @@ export function LerPdfDialog({
   const [arrastando, setArrastando] = useState(false);
   /** Apólice anterior escolhida na tela ("" = seguro novo, sem renovação). */
   const [anteriorId, setAnteriorId] = useState("");
+  /** Endosso: a apólice alterada, escolhida na tela. */
+  const [endossoId, setEndossoId] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const qc = useQueryClient();
   const uso = useQuery({
@@ -95,6 +101,7 @@ export function LerPdfDialog({
       });
       const plano = planejarLeitura(doc, ws, todayISO(), renovacaoDe);
       setAnteriorId(plano.anterior?.id ?? "");
+      setEndossoId(plano.endossoDe?.id ?? "");
       setEtapa({ tipo: "pronto", plano, arquivo });
       void qc.invalidateQueries({ queryKey: ["uso-leituras-ia"] });
     } catch (e) {
@@ -105,24 +112,49 @@ export function LerPdfDialog({
 
   async function continuar(plano: PlanoLeitura) {
     // Endosso: abre a ficha da apólice para registrar o endosso.
-    if (plano.tipo === "endosso" && plano.endossoDe) {
-      const alvo = plano.endossoDe;
-      onClose();
-      openRecord("apolice", alvo.id);
+    // Endosso: nunca vira apólice nova. Abre a ficha da apólice escolhida na aba Endossos,
+    // com o formulário do endosso já preenchido para conferir e salvar.
+    if (plano.tipo === "endosso") {
+      const alvo = plano.candidatosEndosso.find((a) => a.id === endossoId);
+      if (!alvo) return;
       const d = plano.doc;
-      toast.info(
-        [
-          `Endosso ${d.numero_endosso ?? ""} da apólice ${numeroApolice(alvo)}.`,
-          d.endosso_descricao ? `Alteração: ${d.endosso_descricao}.` : "",
-          plano.apolice["premio"] != null
-            ? `Prêmio: ${money(Number(plano.apolice["premio"]))}.`
-            : "",
-          "Registre na aba Endossos.",
+      const a = plano.apolice;
+      const num = (k: string) => (a[k] != null && a[k] !== "" ? Number(a[k]) : null);
+      const v = plano.veiculo;
+      const novoVeic = v?.novo ?? null;
+      guardarEndossoPendente(alvo.id, {
+        tipo: tipoDoEndosso(d, !!(novoVeic && alvo.veiculo_id)),
+        numero: String(d.numero_endosso ?? "").trim(),
+        data: dataISO(d.data_emissao) || todayISO(),
+        inicio: dataISO(d.endosso_inicio) || dataISO(d.inicio) || todayISO(),
+        premio: num("premio"),
+        liquido: num("premio_liquido"),
+        descricao: [
+          d.endosso_descricao,
+          !d.numero_endosso && d.numero_proposta ? `Proposta de endosso ${d.numero_proposta}` : "",
+          d.observacoes,
         ]
           .filter(Boolean)
-          .join(" "),
-        { duration: 12000 },
-      );
+          .join("\n")
+          .trim(),
+        veiculo:
+          novoVeic && novoVeic["placa"]
+            ? {
+                placa: String(novoVeic["placa"] ?? ""),
+                marca: String(novoVeic["marca"] ?? ""),
+                modelo: String(novoVeic["modelo"] ?? ""),
+                ano_fabricacao: String(novoVeic["ano_fabricacao"] ?? ""),
+                ano_modelo: String(novoVeic["ano_modelo"] ?? ""),
+                chassi: String(novoVeic["chassi"] ?? ""),
+                combustivel: String(novoVeic["combustivel"] ?? ""),
+              }
+            : null,
+        forma: String(a["forma_pagamento"] ?? ""),
+        parcelas: num("parcelas_qtd"),
+        franquia: num("franquia"),
+      });
+      onClose();
+      openRecord("apolice", alvo.id);
       return;
     }
 
@@ -301,6 +333,8 @@ export function LerPdfDialog({
             arquivo={etapa.arquivo}
             anteriorId={anteriorId}
             setAnteriorId={setAnteriorId}
+            endossoId={endossoId}
+            setEndossoId={setEndossoId}
           />
         )}
 
@@ -309,11 +343,14 @@ export function LerPdfDialog({
             <Button variant="outline" onClick={() => setEtapa({ tipo: "escolher" })}>
               Ler outro PDF
             </Button>
-            {etapa.plano.tipo === "endosso" && !etapa.plano.endossoDe ? null : (
-              <Button onClick={() => void continuar(etapa.plano)}>
+            {etapa.plano.tipo === "endosso" && !etapa.plano.candidatosEndosso.length ? null : (
+              <Button
+                disabled={etapa.plano.tipo === "endosso" && !endossoId}
+                onClick={() => void continuar(etapa.plano)}
+              >
                 <FileText />
                 {etapa.plano.tipo === "endosso"
-                  ? "Abrir a apólice"
+                  ? "Registrar o endosso"
                   : etapa.plano.existente
                     ? "Atualizar a apólice existente"
                     : "Continuar no cadastro"}
@@ -324,6 +361,20 @@ export function LerPdfDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Tipo do endosso: o lido pela IA; senão, pelo "tipo de operação" impresso. */
+function tipoDoEndosso(d: PlanoLeitura["doc"], trocouVeiculo: boolean): string {
+  if (d.endosso_tipo && (ENDOSSO_TIPOS as readonly string[]).includes(d.endosso_tipo))
+    return d.endosso_tipo;
+  const op = normalize(`${d.tipo_operacao ?? ""} ${d.endosso_descricao ?? ""}`);
+  if (/substitu|troca/.test(op) || trocouVeiculo) return "Troca de veículo";
+  if (/cancel/.test(op)) return "Cancelamento";
+  if (/inclus/.test(op)) return "Inclusão";
+  if (/exclus/.test(op)) return "Exclusão";
+  if (/cobertura/.test(op)) return "Alteração de cobertura";
+  if (/transfer/.test(op)) return "Transferência";
+  return "Alteração de dados";
 }
 
 function cadastrar(cliente: boolean, veiculo: boolean): string {
@@ -358,11 +409,15 @@ function Resumo({
   arquivo,
   anteriorId,
   setAnteriorId,
+  endossoId,
+  setEndossoId,
 }: {
   plano: PlanoLeitura;
   arquivo: File;
   anteriorId: string;
   setAnteriorId: (id: string) => void;
+  endossoId: string;
+  setEndossoId: (id: string) => void;
 }) {
   const { get } = useWorkspace();
   const a = plano.apolice;
@@ -415,12 +470,29 @@ function Resumo({
           )}
         </label>
       )}
-      {plano.endossoDe && (
-        <p className="rounded-md bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-200">
-          Endosso da apólice {numeroApolice(plano.endossoDe)} de{" "}
-          {get.clienteNome(plano.endossoDe.cliente_id)}.
-          {plano.doc.endosso_descricao ? ` ${plano.doc.endosso_descricao}` : ""}
-        </p>
+      {plano.tipo === "endosso" && plano.candidatosEndosso.length > 0 && (
+        <label className="block rounded-md bg-sky-50 p-3 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-200">
+          <span className="mb-1 block font-medium">Endosso de qual apólice?</span>
+          <select
+            aria-label="Apólice do endosso"
+            className="w-full rounded-md border bg-background px-2 py-1.5 text-sm text-foreground"
+            value={endossoId}
+            onChange={(e) => setEndossoId(e.target.value)}
+          >
+            <option value="">Escolha a apólice…</option>
+            {plano.candidatosEndosso.map((a) => (
+              <option key={a.id} value={a.id}>
+                {get.clienteNome(a.cliente_id)} · {a.seguradora} {numeroApolice(a)} · {a.ramo} ·{" "}
+                {dateBR(a.inicio)} a {dateBR(a.vencimento)}
+              </option>
+            ))}
+          </select>
+          <span className="mt-1 block text-xs">
+            {plano.doc.endosso_tipo ? `${plano.doc.endosso_tipo}. ` : ""}
+            {plano.doc.endosso_descricao ?? ""} Não cria apólice nova: a ficha da apólice abre na
+            aba Endossos com o endosso preenchido para você conferir e salvar.
+          </span>
+        </label>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2">

@@ -58,8 +58,9 @@ export type PlanoLeitura = {
   candidatosAnterior: BaseLeitura["apolices"][number][];
   /** Já existe no Corretix (mesma proposta ou mesma apólice): atualizar em vez de duplicar. */
   existente: BaseLeitura["apolices"][number] | null;
-  /** Endosso: a apólice que foi alterada. */
+  /** Endosso: a apólice que foi alterada (sugestão) e as que podem ser (para escolher). */
   endossoDe: BaseLeitura["apolices"][number] | null;
+  candidatosEndosso: BaseLeitura["apolices"][number][];
   apolice: FormValues;
   coberturas: { nome: string; limite: number | null; premio: number | null; franquia: string }[];
   avisos: string[];
@@ -196,11 +197,24 @@ export function planejarLeitura(
   const avisos = [
     ...(Array.isArray(doc.avisos) ? doc.avisos.filter((a) => typeof a === "string") : []),
   ];
-  const tipo = (["proposta", "apolice", "endosso"] as const).includes(
-    doc.tipo_documento as "proposta",
-  )
-    ? doc.tipo_documento
-    : "outro";
+  // Endosso também quando a IA marcou "apólice" mas há nº de endosso (≠ 0) ou o tipo da alteração.
+  // Proposta de endosso (ex.: Porto "Tipo de operação: Substituição de veículo") também é endosso.
+  const operacaoEndosso =
+    /substitu|troca de ve|endosso|inclus|exclus|alterac|altera[çc][aã]o/.test(
+      normalize(txt(doc.tipo_operacao)),
+    ) && !/renova|seguro novo|^novo/.test(normalize(txt(doc.tipo_operacao)));
+  const pareceEndosso =
+    /[1-9]/.test(onlyDigits(txt(doc.numero_endosso))) ||
+    !!txt(doc.endosso_tipo) ||
+    !!txt(doc.endosso_descricao);
+  const tipo: LeituraDoc["tipo_documento"] =
+    doc.tipo_documento === "endosso" ||
+    operacaoEndosso ||
+    (doc.tipo_documento !== "proposta" && pareceEndosso)
+      ? "endosso"
+      : (["proposta", "apolice"] as const).includes(doc.tipo_documento as "proposta")
+        ? doc.tipo_documento
+        : "outro";
 
   // Seguradora
   const nomeSeg = txt(doc.seguradora);
@@ -327,7 +341,31 @@ export function planejarLeitura(
   // A apólice que está sendo renovada nunca é "a mesma" que a nova.
   const existente = existenteBruto && existenteBruto.id !== renovacaoDe?.id ? existenteBruto : null;
 
-  // Endosso: a apólice alterada.
+  // Endosso: a apólice alterada (pelo número; senão, a do mesmo cliente e seguradora que
+  // está em vigor na data do endosso). O corretor confirma ou escolhe na tela.
+  const segEnd = seg?.id ?? null;
+  const dataEndosso = dataISO(doc.endosso_inicio) || dataISO(doc.data_emissao) || inicio;
+  const candidatosEndosso =
+    tipo !== "endosso"
+      ? []
+      : base.apolices
+          .filter(
+            (a) =>
+              a.status !== "Cancelada" &&
+              (cliId
+                ? a.cliente_id === cliId
+                : mesmoNumero(a.numero, doc.numero_apolice) ||
+                  (!!segEnd && a.seguradora_id === segEnd && a.ramo === ramoValido(txt(doc.ramo)))),
+          )
+          .sort((x, y) => {
+            const nota = (a: ApoliceBase) =>
+              (mesmoNumero(a.numero, doc.numero_apolice) ? 8 : 0) +
+              (segEnd && a.seguradora_id === segEnd ? 4 : 0) +
+              (a.inicio <= dataEndosso && a.vencimento >= dataEndosso ? 2 : 0) +
+              (a.status === "Vigente" ? 1 : 0);
+            return nota(y) - nota(x) || y.inicio.localeCompare(x.inicio);
+          })
+          .slice(0, 30);
   const endossoDe =
     tipo === "endosso"
       ? (base.apolices.find((a) => mesmoNumero(a.numero, doc.numero_apolice)) ??
@@ -336,10 +374,18 @@ export function planejarLeitura(
               mesmoNumero((a as { proposta?: string | null }).proposta, numeroProposta),
             )
           : undefined) ??
+        candidatosEndosso.find(
+          (a) =>
+            (!segEnd || a.seguradora_id === segEnd) &&
+            a.inicio <= dataEndosso &&
+            a.vencimento >= dataEndosso,
+        ) ??
         null)
       : null;
-  if (tipo === "endosso" && !endossoDe)
-    avisos.push("Não encontrei no Corretix a apólice deste endosso.");
+  if (endossoDe && !candidatosEndosso.some((a) => a.id === endossoDe.id))
+    candidatosEndosso.unshift(endossoDe);
+  if (tipo === "endosso" && !candidatosEndosso.length)
+    avisos.push("Não encontrei no Corretix a apólice deste endosso: cadastre a apólice antes.");
 
   // Renovação: pela apólice anterior impressa; senão, a do mesmo cliente (mesmo veículo ou
   // ramo) que vence perto do início desta. O corretor confirma ou troca na tela.
@@ -465,6 +511,7 @@ export function planejarLeitura(
     candidatosAnterior,
     existente,
     endossoDe,
+    candidatosEndosso,
     apolice,
     coberturas,
     avisos,

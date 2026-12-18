@@ -2,7 +2,8 @@
 // Na troca de veículo o endosso registra o novo veículo (cadastrado na hora ou já existente),
 // a forma de pagamento e as parcelas da diferença e outros dados (franquia, condutor).
 import { MoneyInput } from "@/components/forms/money-input";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { tomarEndossoPendente } from "@/features/leitura-ia/endosso-pendente";
 import { Ban, Car, FilePlus2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/shared/panel";
@@ -168,6 +169,46 @@ export function EndossosSection({ a }: { a: Apolice }) {
           : "";
       return n;
     });
+  // Endosso lido do PDF: abre o formulário já preenchido para conferir e salvar.
+  useEffect(() => {
+    const p = tomarEndossoPendente(a.id);
+    if (!p) return;
+    abrir(ENDOSSO_TIPOS.includes(p.tipo as never) ? p.tipo : "Alteração de dados");
+    const v = p.veiculo;
+    const placaExistente = v?.placa
+      ? outrosVeiculos.find((x) => maskPlate(x.placa ?? "") === maskPlate(v.placa))
+      : undefined;
+    setForm((f) =>
+      f
+        ? {
+            ...f,
+            numero: p.numero,
+            data: p.data || f.data,
+            inicio: p.inicio || f.inicio,
+            descricao: p.descricao,
+            ...(p.forma ? { forma: p.forma } : {}),
+            ...(p.parcelas ? { parcelas: String(p.parcelas) } : {}),
+            ...(p.franquia != null ? { franquia: String(p.franquia) } : {}),
+            ...(v
+              ? placaExistente
+                ? { veiculoModo: "existente" as const, veiculoId: placaExistente.id }
+                : {
+                    veiculoModo: "novo" as const,
+                    veiculo: {
+                      ...VEICULO_VAZIO,
+                      ...v,
+                      combustivel: v.combustivel || VEICULO_VAZIO.combustivel,
+                    },
+                  }
+              : {}),
+          }
+        : f,
+    );
+    if (p.liquido != null) upd({ liquido: String(p.liquido) });
+    else if (p.premio != null) upd({ premio: String(p.premio) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao abrir a ficha
+  }, [a.id]);
+
   const updVeic = (patch: Partial<NovoVeiculo>) =>
     setForm((f) => (f ? { ...f, veiculo: { ...f.veiculo, ...patch } } : f));
 

@@ -18,6 +18,7 @@ import { ContactTimeline, DocumentList, InstallmentList, PolicyRows, TaskList } 
 import { useRenewalActions } from "./renewal";
 import { CoberturasSection, DadosRamo } from "./apolice-extras";
 import { EndossosSection } from "./endossos";
+import { temEndossoPendente } from "@/features/leitura-ia/endosso-pendente";
 import { PdfApoliceButton } from "@/features/pdf/pdf-buttons";
 import {
   CLAIM_STATUS,
@@ -68,11 +69,13 @@ function Missing({ onClose }: { onClose: () => void }) {
 function Tabs({
   tabs,
   children,
+  inicial,
 }: {
   tabs: { key: string; label: string; count?: number | undefined }[];
   children: (tab: string) => ReactNode;
+  inicial?: string | undefined;
 }) {
-  const [tab, setTab] = useState(tabs[0]?.key ?? "");
+  const [tab, setTab] = useState(inicial ?? tabs[0]?.key ?? "");
   return (
     <>
       <div className="-mx-1 mb-5">
@@ -503,6 +506,7 @@ function PolicyDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         </div>
       )}
       <Tabs
+        inicial={temEndossoPendente(a.id) ? "endossos" : undefined}
         tabs={[
           { key: "dados", label: "Dados" },
           { key: "endossos", label: "Endossos", count: endossos.length },
