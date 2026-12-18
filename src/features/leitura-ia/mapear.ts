@@ -158,7 +158,7 @@ function formaPagamento(f: string): string {
   return "";
 }
 
-function combustivel(c: string): string {
+export function combustivel(c: string): string {
   const n = normalize(c);
   if (!n) return "";
   if (/flex|gasolina\/alcool|alcool\/gasolina/.test(n)) return "Flex";
@@ -384,6 +384,13 @@ export function planejarLeitura(
       : null;
   if (endossoDe && !candidatosEndosso.some((a) => a.id === endossoDe.id))
     candidatosEndosso.unshift(endossoDe);
+  if (
+    operacaoEndosso &&
+    /substitu|troca/.test(normalize(txt(doc.tipo_operacao))) &&
+    !placa &&
+    !chassi
+  )
+    avisos.push("Não consegui ler o novo veículo no PDF: preencha no endosso.");
   if (tipo === "endosso" && !candidatosEndosso.length)
     avisos.push("Não encontrei no Corretix a apólice deste endosso: cadastre a apólice antes.");
 

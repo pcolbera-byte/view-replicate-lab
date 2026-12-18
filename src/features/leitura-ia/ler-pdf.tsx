@@ -20,9 +20,9 @@ import { dateBR, money, todayISO } from "@/lib/format";
 import { numeroApolice } from "@/lib/domain";
 import { lerDocumentoSeguro, usoLeiturasIa } from "./leitura.functions";
 import { guardarEndossoPendente } from "./endosso-pendente";
-import { dataISO } from "./mapear";
+import { combustivel, dataISO } from "./mapear";
 import { ENDOSSO_TIPOS } from "@/lib/data/types";
-import { normalize } from "@/lib/format";
+import { maskPlate, normalize } from "@/lib/format";
 import { abrirLeituraPdf, ouvirLeituraPdf, type PedidoLeituraPdf } from "./abrir";
 import { ComprarPacoteButton } from "./leituras-card";
 import { isNativeApp } from "@/lib/native";
@@ -120,10 +120,31 @@ export function LerPdfDialog({
       const d = plano.doc;
       const a = plano.apolice;
       const num = (k: string) => (a[k] != null && a[k] !== "" ? Number(a[k]) : null);
-      const v = plano.veiculo;
-      const novoVeic = v?.novo ?? null;
+      // Veículo do PDF (o de depois do endosso). Se for o mesmo já segurado, não é troca.
+      const vd = d.veiculo && typeof d.veiculo === "object" ? d.veiculo : null;
+      const placaLida = maskPlate(String(vd?.placa ?? ""));
+      const chassiLido = String(vd?.chassi ?? "")
+        .toUpperCase()
+        .replace(/\s/g, "");
+      const atual = alvo.veiculo_id ? ws.veiculos.find((x) => x.id === alvo.veiculo_id) : null;
+      const mesmoVeiculo =
+        !!atual &&
+        ((!!placaLida && maskPlate(atual.placa ?? "") === placaLida) ||
+          (chassiLido.length >= 10 && (atual.chassi ?? "").toUpperCase() === chassiLido));
+      const novoVeic =
+        vd && (placaLida || chassiLido) && !mesmoVeiculo
+          ? {
+              placa: placaLida,
+              marca: String(vd.marca ?? "").toUpperCase(),
+              modelo: String(vd.modelo ?? "").toUpperCase(),
+              ano_fabricacao: vd.ano_fabricacao ? String(vd.ano_fabricacao) : "",
+              ano_modelo: vd.ano_modelo ? String(vd.ano_modelo) : "",
+              chassi: chassiLido,
+              combustivel: combustivel(String(vd.combustivel ?? "")),
+            }
+          : null;
       guardarEndossoPendente(alvo.id, {
-        tipo: tipoDoEndosso(d, !!(novoVeic && alvo.veiculo_id)),
+        tipo: tipoDoEndosso(d, !!novoVeic),
         numero: String(d.numero_endosso ?? "").trim(),
         data: dataISO(d.data_emissao) || todayISO(),
         inicio: dataISO(d.endosso_inicio) || dataISO(d.inicio) || todayISO(),
@@ -137,18 +158,7 @@ export function LerPdfDialog({
           .filter(Boolean)
           .join("\n")
           .trim(),
-        veiculo:
-          novoVeic && novoVeic["placa"]
-            ? {
-                placa: String(novoVeic["placa"] ?? ""),
-                marca: String(novoVeic["marca"] ?? ""),
-                modelo: String(novoVeic["modelo"] ?? ""),
-                ano_fabricacao: String(novoVeic["ano_fabricacao"] ?? ""),
-                ano_modelo: String(novoVeic["ano_modelo"] ?? ""),
-                chassi: String(novoVeic["chassi"] ?? ""),
-                combustivel: String(novoVeic["combustivel"] ?? ""),
-              }
-            : null,
+        veiculo: novoVeic,
         forma: String(a["forma_pagamento"] ?? ""),
         parcelas: num("parcelas_qtd"),
         franquia: num("franquia"),
