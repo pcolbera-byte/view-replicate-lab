@@ -144,7 +144,6 @@ export function EndossosSection({ a }: { a: Apolice }) {
     const d = (e.dados ?? {}) as Record<string, unknown>;
     const txt = (v: unknown) => (v == null ? "" : String(v));
     setErro("");
-    setAvisosPdf([]);
     setEditando(e);
     setForm({
       tipo: e.tipo,
@@ -172,7 +171,6 @@ export function EndossosSection({ a }: { a: Apolice }) {
   const abrir = (tipo = "Alteração de dados") => {
     setErro("");
     setEditando(null);
-    setAvisosPdf([]);
     setForm({
       tipo,
       numero: "",
@@ -252,7 +250,6 @@ export function EndossosSection({ a }: { a: Apolice }) {
     if (p.liquido != null) upd({ liquido: String(p.liquido) });
     else if (p.premio != null) upd({ premio: String(p.premio) });
   }
-  const [avisosPdf, setAvisosPdf] = useState<string[]>([]);
 
   // Endosso lido pelo "Ler PDF": abre o formulário já preenchido para conferir e salvar.
   useEffect(() => {
@@ -539,6 +536,11 @@ export function EndossosSection({ a }: { a: Apolice }) {
         width="w-[min(96vw,680px)]"
         footer={
           <>
+            {form && form.tipo !== "Cancelamento" && (
+              <div className="mr-auto">
+                <PreencherEndossoPdf a={a} onLido={(p) => aplicarPdf(p, true)} />
+              </div>
+            )}
             <Button variant="outline" onClick={() => setForm(null)}>
               Voltar
             </Button>
@@ -558,20 +560,6 @@ export function EndossosSection({ a }: { a: Apolice }) {
       >
         {form && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <PreencherEndossoPdf
-              a={a}
-              onLido={(p, avisos) => {
-                aplicarPdf(p, true);
-                setAvisosPdf(avisos);
-              }}
-            />
-            {avisosPdf.length > 0 && (
-              <ul className="col-span-full list-disc rounded-md bg-amber-50 py-2 pl-6 pr-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                {avisosPdf.map((x) => (
-                  <li key={x}>{x}</li>
-                ))}
-              </ul>
-            )}
             <Campo label="Tipo">
               <select
                 value={form.tipo}

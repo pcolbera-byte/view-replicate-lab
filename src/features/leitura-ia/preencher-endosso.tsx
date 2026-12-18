@@ -1,8 +1,10 @@
-// Botão dentro do formulário de endosso: lê o PDF (endosso ou proposta de endosso) e preenche
-// os campos, que continuam editáveis.
+// Botão "Importar do PDF" no rodapé do formulário de endosso: lê o PDF (endosso ou proposta de
+// endosso) e preenche os campos do formulário, sem mudar o formulário.
 import { useRef, useState } from "react";
 import { LoaderCircle, Sparkles } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { useWorkspace } from "@/components/app/workspace-context";
 import type { Apolice } from "@/lib/data/types";
 import { lerDocumentoSeguro } from "./leitura.functions";
@@ -20,10 +22,8 @@ export function PreencherEndossoPdf({
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
   const [lendo, setLendo] = useState("");
-  const [erro, setErro] = useState("");
 
   async function ler(arquivo: File) {
-    setErro("");
     try {
       setLendo("Abrindo o PDF…");
       const { prepararPdf } = await import("./pdf");
@@ -42,8 +42,10 @@ export function PreencherEndossoPdf({
       if (nPdf.length >= 6 && nApo.length >= 6 && !nApo.endsWith(nPdf) && !nPdf.endsWith(nApo))
         avisos.push(`O PDF é da apólice ${doc.numero_apolice}, não desta. Confira.`);
       onLido(endossoDoPdf(doc, a, ws.veiculos), avisos);
+      toast.success("Campos preenchidos com os dados do PDF. Confira antes de registrar.");
+      for (const x of avisos) toast.warning(x, { duration: 10000 });
     } catch (e) {
-      setErro(e instanceof Error ? e.message : "Não foi possível ler o PDF.");
+      toast.error(e instanceof Error ? e.message : "Não foi possível ler o PDF.");
     } finally {
       setLendo("");
       void qc.invalidateQueries({ queryKey: ["uso-leituras-ia"] });
@@ -51,21 +53,17 @@ export function PreencherEndossoPdf({
   }
 
   return (
-    <div className="col-span-full rounded-md border border-dashed bg-muted/40 p-3 text-xs">
-      <button
+    <>
+      <Button
         type="button"
+        variant="outline"
         disabled={!!lendo}
         onClick={() => input.current?.click()}
-        className="inline-flex items-center gap-1.5 font-semibold text-primary disabled:opacity-60"
+        title="Lê o PDF do endosso ou da proposta de endosso e preenche os campos"
       >
-        {lendo ? <LoaderCircle className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-        {lendo || "Preencher pelo PDF do endosso (IA)"}
-      </button>
-      <span className="mt-0.5 block text-muted-foreground">
-        Escolha o PDF do endosso ou da proposta de endosso: os campos abaixo são preenchidos e você
-        pode editar tudo antes de registrar.
-      </span>
-      {erro && <span className="mt-1 block font-medium text-destructive">{erro}</span>}
+        {lendo ? <LoaderCircle className="animate-spin" /> : <Sparkles />}
+        {lendo || "Importar do PDF"}
+      </Button>
       <input
         ref={input}
         type="file"
@@ -78,6 +76,6 @@ export function PreencherEndossoPdf({
           if (f) void ler(f);
         }}
       />
-    </div>
+    </>
   );
 }
