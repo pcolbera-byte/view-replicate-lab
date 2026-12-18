@@ -136,7 +136,7 @@ export const ESQUEMA_LEITURA = {
     inicio: s("Início da vigência, AAAA-MM-DD"),
     vencimento: s("Fim da vigência, AAAA-MM-DD"),
     segurado: pessoa,
-    condutor_nome: s("Principal condutor (seguro auto), se diferente do segurado"),
+    condutor_nome: s("Principal condutor (seguro auto)"),
     veiculo: {
       type: "object",
       description: "Veículo segurado (só seguro auto/moto/caminhão)",

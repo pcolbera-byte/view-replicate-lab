@@ -228,7 +228,12 @@ export function EndossosSection({ a }: { a: Apolice }) {
             ...(p.descricao ? { descricao: p.descricao } : {}),
             ...(p.forma ? { forma: p.forma } : {}),
             ...(p.parcelas ? { parcelas: String(p.parcelas) } : {}),
-            ...(p.franquia != null ? { franquia: String(p.franquia) } : {}),
+            // Franquia só quando muda em relação à da apólice.
+            ...(p.franquia != null && Number(p.franquia) !== Number(a.franquia ?? NaN)
+              ? { franquia: String(p.franquia) }
+              : {}),
+            ...(p.condutor ? { condutor: p.condutor } : {}),
+            ...(p.classeBonus ? { classeBonus: p.classeBonus } : {}),
             ...(v
               ? placaExistente
                 ? { veiculoModo: "existente" as const, veiculoId: placaExistente.id }

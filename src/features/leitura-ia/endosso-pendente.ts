@@ -21,6 +21,8 @@ export type EndossoPendente = {
   forma: string;
   parcelas: number | null;
   franquia: number | null;
+  condutor?: string;
+  classeBonus?: string;
 };
 
 const pendentes = new Map<string, EndossoPendente>();

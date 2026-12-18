@@ -61,17 +61,13 @@ export function endossoDoPdf(
     inicio: dataISO(d.endosso_inicio) || dataISO(d.inicio) || todayISO(),
     premio: total,
     liquido,
-    descricao: [
-      d.endosso_descricao,
-      !d.numero_endosso && d.numero_proposta ? `Proposta de endosso ${d.numero_proposta}` : "",
-      d.observacoes,
-    ]
-      .filter(Boolean)
-      .join("\n")
-      .trim(),
+    // A descrição fica para o corretor escrever, como antes; os dados vão nos campos detalhados.
+    descricao: "",
     veiculo,
     forma: formaPagamento(String(d.forma_pagamento ?? "")),
     parcelas: parcelas && parcelas >= 1 && parcelas <= 12 ? Math.round(parcelas) : null,
     franquia: numero(d.franquia),
+    condutor: String(d.condutor_nome ?? "").trim(),
+    classeBonus: d.classe_bonus != null ? String(d.classe_bonus) : "",
   };
 }
