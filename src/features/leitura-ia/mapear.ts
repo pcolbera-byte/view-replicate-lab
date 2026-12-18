@@ -145,7 +145,7 @@ export function ramoValido(ramo: string): string {
   return ramo ? "Outros" : "";
 }
 
-function formaPagamento(f: string): string {
+export function formaPagamento(f: string): string {
   const n = normalize(f);
   if (!n) return "";
   const exato = PAYMENT_METHODS.find((x) => normalize(x) === n);

@@ -3,7 +3,8 @@
 // a forma de pagamento e as parcelas da diferença e outros dados (franquia, condutor).
 import { MoneyInput } from "@/components/forms/money-input";
 import { useEffect, useState, type ReactNode } from "react";
-import { tomarEndossoPendente } from "@/features/leitura-ia/endosso-pendente";
+import { tomarEndossoPendente, type EndossoPendente } from "@/features/leitura-ia/endosso-pendente";
+import { PreencherEndossoPdf } from "@/features/leitura-ia/preencher-endosso";
 import { Ban, Car, FilePlus2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/shared/panel";
@@ -133,6 +134,7 @@ export function EndossosSection({ a }: { a: Apolice }) {
 
   const abrir = (tipo = "Alteração de dados") => {
     setErro("");
+    setAvisosPdf([]);
     setForm({
       tipo,
       numero: "",
@@ -169,11 +171,10 @@ export function EndossosSection({ a }: { a: Apolice }) {
           : "";
       return n;
     });
-  // Endosso lido do PDF: abre o formulário já preenchido para conferir e salvar.
-  useEffect(() => {
-    const p = tomarEndossoPendente(a.id);
-    if (!p) return;
-    abrir(ENDOSSO_TIPOS.includes(p.tipo as never) ? p.tipo : "Alteração de dados");
+  /** Preenche o formulário com o que foi lido do PDF (tudo continua editável). */
+  function aplicarPdf(p: EndossoPendente, manterAberto = false) {
+    if (!manterAberto)
+      abrir(ENDOSSO_TIPOS.includes(p.tipo as never) ? p.tipo : "Alteração de dados");
     const v = p.veiculo;
     const placaExistente = v?.placa
       ? outrosVeiculos.find((x) => maskPlate(x.placa ?? "") === maskPlate(v.placa))
@@ -182,10 +183,11 @@ export function EndossosSection({ a }: { a: Apolice }) {
       f
         ? {
             ...f,
-            numero: p.numero,
+            ...(ENDOSSO_TIPOS.includes(p.tipo as never) ? { tipo: p.tipo } : {}),
+            ...(p.numero ? { numero: p.numero } : {}),
             data: p.data || f.data,
             inicio: p.inicio || f.inicio,
-            descricao: p.descricao,
+            ...(p.descricao ? { descricao: p.descricao } : {}),
             ...(p.forma ? { forma: p.forma } : {}),
             ...(p.parcelas ? { parcelas: String(p.parcelas) } : {}),
             ...(p.franquia != null ? { franquia: String(p.franquia) } : {}),
@@ -206,6 +208,13 @@ export function EndossosSection({ a }: { a: Apolice }) {
     );
     if (p.liquido != null) upd({ liquido: String(p.liquido) });
     else if (p.premio != null) upd({ premio: String(p.premio) });
+  }
+  const [avisosPdf, setAvisosPdf] = useState<string[]>([]);
+
+  // Endosso lido pelo "Ler PDF": abre o formulário já preenchido para conferir e salvar.
+  useEffect(() => {
+    const p = tomarEndossoPendente(a.id);
+    if (p) aplicarPdf(p);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao abrir a ficha
   }, [a.id]);
 
@@ -480,6 +489,20 @@ export function EndossosSection({ a }: { a: Apolice }) {
       >
         {form && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <PreencherEndossoPdf
+              a={a}
+              onLido={(p, avisos) => {
+                aplicarPdf(p, true);
+                setAvisosPdf(avisos);
+              }}
+            />
+            {avisosPdf.length > 0 && (
+              <ul className="col-span-full list-disc rounded-md bg-amber-50 py-2 pl-6 pr-3 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                {avisosPdf.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            )}
             <Campo label="Tipo">
               <select
                 value={form.tipo}

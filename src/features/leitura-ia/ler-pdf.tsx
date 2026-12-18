@@ -4,7 +4,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileText, Loader2, Sparkles, Upload } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,9 +19,7 @@ import { dateBR, money, todayISO } from "@/lib/format";
 import { numeroApolice } from "@/lib/domain";
 import { lerDocumentoSeguro, usoLeiturasIa } from "./leitura.functions";
 import { guardarEndossoPendente } from "./endosso-pendente";
-import { combustivel, dataISO } from "./mapear";
-import { ENDOSSO_TIPOS } from "@/lib/data/types";
-import { maskPlate, normalize } from "@/lib/format";
+import { endossoDoPdf } from "./endosso-do-pdf";
 import { abrirLeituraPdf, ouvirLeituraPdf, type PedidoLeituraPdf } from "./abrir";
 import { ComprarPacoteButton } from "./leituras-card";
 import { isNativeApp } from "@/lib/native";
@@ -117,52 +114,7 @@ export function LerPdfDialog({
     if (plano.tipo === "endosso") {
       const alvo = plano.candidatosEndosso.find((a) => a.id === endossoId);
       if (!alvo) return;
-      const d = plano.doc;
-      const a = plano.apolice;
-      const num = (k: string) => (a[k] != null && a[k] !== "" ? Number(a[k]) : null);
-      // Veículo do PDF (o de depois do endosso). Se for o mesmo já segurado, não é troca.
-      const vd = d.veiculo && typeof d.veiculo === "object" ? d.veiculo : null;
-      const placaLida = maskPlate(String(vd?.placa ?? ""));
-      const chassiLido = String(vd?.chassi ?? "")
-        .toUpperCase()
-        .replace(/\s/g, "");
-      const atual = alvo.veiculo_id ? ws.veiculos.find((x) => x.id === alvo.veiculo_id) : null;
-      const mesmoVeiculo =
-        !!atual &&
-        ((!!placaLida && maskPlate(atual.placa ?? "") === placaLida) ||
-          (chassiLido.length >= 10 && (atual.chassi ?? "").toUpperCase() === chassiLido));
-      const novoVeic =
-        vd && (placaLida || chassiLido) && !mesmoVeiculo
-          ? {
-              placa: placaLida,
-              marca: String(vd.marca ?? "").toUpperCase(),
-              modelo: String(vd.modelo ?? "").toUpperCase(),
-              ano_fabricacao: vd.ano_fabricacao ? String(vd.ano_fabricacao) : "",
-              ano_modelo: vd.ano_modelo ? String(vd.ano_modelo) : "",
-              chassi: chassiLido,
-              combustivel: combustivel(String(vd.combustivel ?? "")),
-            }
-          : null;
-      guardarEndossoPendente(alvo.id, {
-        tipo: tipoDoEndosso(d, !!novoVeic),
-        numero: String(d.numero_endosso ?? "").trim(),
-        data: dataISO(d.data_emissao) || todayISO(),
-        inicio: dataISO(d.endosso_inicio) || dataISO(d.inicio) || todayISO(),
-        premio: num("premio"),
-        liquido: num("premio_liquido"),
-        descricao: [
-          d.endosso_descricao,
-          !d.numero_endosso && d.numero_proposta ? `Proposta de endosso ${d.numero_proposta}` : "",
-          d.observacoes,
-        ]
-          .filter(Boolean)
-          .join("\n")
-          .trim(),
-        veiculo: novoVeic,
-        forma: String(a["forma_pagamento"] ?? ""),
-        parcelas: num("parcelas_qtd"),
-        franquia: num("franquia"),
-      });
+      guardarEndossoPendente(alvo.id, endossoDoPdf(plano.doc, alvo, ws.veiculos));
       onClose();
       openRecord("apolice", alvo.id);
       return;
@@ -371,20 +323,6 @@ export function LerPdfDialog({
       </DialogContent>
     </Dialog>
   );
-}
-
-/** Tipo do endosso: o lido pela IA; senão, pelo "tipo de operação" impresso. */
-function tipoDoEndosso(d: PlanoLeitura["doc"], trocouVeiculo: boolean): string {
-  if (d.endosso_tipo && (ENDOSSO_TIPOS as readonly string[]).includes(d.endosso_tipo))
-    return d.endosso_tipo;
-  const op = normalize(`${d.tipo_operacao ?? ""} ${d.endosso_descricao ?? ""}`);
-  if (/substitu|troca/.test(op) || trocouVeiculo) return "Troca de veículo";
-  if (/cancel/.test(op)) return "Cancelamento";
-  if (/inclus/.test(op)) return "Inclusão";
-  if (/exclus/.test(op)) return "Exclusão";
-  if (/cobertura/.test(op)) return "Alteração de cobertura";
-  if (/transfer/.test(op)) return "Transferência";
-  return "Alteração de dados";
 }
 
 function cadastrar(cliente: boolean, veiculo: boolean): string {
