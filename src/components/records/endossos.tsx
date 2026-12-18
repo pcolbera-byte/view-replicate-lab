@@ -5,7 +5,7 @@ import { MoneyInput } from "@/components/forms/money-input";
 import { useEffect, useState, type ReactNode } from "react";
 import { tomarEndossoPendente, type EndossoPendente } from "@/features/leitura-ia/endosso-pendente";
 import { PreencherEndossoPdf } from "@/features/leitura-ia/preencher-endosso";
-import { Ban, Car, FilePlus2, Trash2 } from "lucide-react";
+import { Ban, Car, FilePlus2, Pencil, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/shared/panel";
 import { EmptyState } from "@/components/shared/ui";
@@ -131,9 +131,47 @@ export function EndossosSection({ a }: { a: Apolice }) {
   const outrosVeiculos = ws.veiculos.filter(
     (v) => v.cliente_id === a.cliente_id && v.id !== a.veiculo_id,
   );
+  /** Endosso já registrado sendo corrigido (null = endosso novo). */
+  const [editando, setEditando] = useState<Endosso | null>(null);
+  // Na edição de uma troca, o veículo do próprio endosso (hoje o da apólice) também vale.
+  const veiculosEscolha = ws.veiculos.filter(
+    (v) =>
+      v.cliente_id === a.cliente_id && (v.id !== a.veiculo_id || v.id === editando?.veiculo_id),
+  );
+
+  /** Abre o mesmo formulário com os dados do endosso registrado, para corrigir. */
+  const abrirEdicao = (e: Endosso) => {
+    const d = (e.dados ?? {}) as Record<string, unknown>;
+    const txt = (v: unknown) => (v == null ? "" : String(v));
+    setErro("");
+    setAvisosPdf([]);
+    setEditando(e);
+    setForm({
+      tipo: e.tipo,
+      numero: e.numero ?? "",
+      data: (e.data_emissao ?? todayISO()).slice(0, 10),
+      inicio: (e.inicio_vigencia ?? "").slice(0, 10),
+      premio: txt(e.premio_diferenca),
+      liquido: "",
+      comissao: txt(e.comissao_diferenca),
+      // Mantém a comissão gravada; se o prêmio mudar, ela é recalculada como no cadastro.
+      comissaoManual: false,
+      descricao: e.descricao ?? "",
+      veiculoModo: e.veiculo_id ? "existente" : "novo",
+      veiculoId: e.veiculo_id ?? outrosVeiculos[0]?.id ?? "",
+      veiculo: { ...VEICULO_VAZIO },
+      forma: e.forma_pagamento || a.forma_pagamento || "",
+      parcelas: txt(e.parcelas_qtd ?? 1),
+      vencimento: (e.primeiro_vencimento ?? addMonths(todayISO(), 1)).slice(0, 10),
+      franquia: txt(d["franquia_nova"]),
+      condutor: txt(d["condutor_principal"]),
+      classeBonus: txt(d["classe_bonus"]),
+    });
+  };
 
   const abrir = (tipo = "Alteração de dados") => {
     setErro("");
+    setEditando(null);
     setAvisosPdf([]);
     setForm({
       tipo,
@@ -249,7 +287,7 @@ export function EndossosSection({ a }: { a: Apolice }) {
     const msg = validar(form);
     setErro(msg);
     if (msg) return;
-    if (form.tipo === "Cancelamento") {
+    if (form.tipo === "Cancelamento" && !editando) {
       const ok = await confirm({
         title: "Cancelar a apólice?",
         description:
@@ -263,7 +301,7 @@ export function EndossosSection({ a }: { a: Apolice }) {
     const ok = await run(
       async () => {
         const base = {
-          _apolice: a.id,
+          ...(editando ? { _endosso: editando.id } : { _apolice: a.id }),
           _tipo: f.tipo,
           _numero: f.numero.trim(),
           _data: f.data || todayISO(),
@@ -272,7 +310,8 @@ export function EndossosSection({ a }: { a: Apolice }) {
           _comissao: Number(f.comissao || 0),
           _descricao: f.descricao.trim(),
         };
-        if (!detalhe) return rpcSemTipos("registrar_endosso", base);
+        const funcao = editando ? "editar_endosso" : "registrar_endosso";
+        if (!detalhe) return rpcSemTipos(funcao, base);
         let veiculo: string | null = null;
         if (f.tipo === "Troca de veículo") {
           if (f.veiculoModo === "existente") veiculo = f.veiculoId;
@@ -306,7 +345,7 @@ export function EndossosSection({ a }: { a: Apolice }) {
         if (f.condutor.trim()) dados["condutor_principal"] = f.condutor.trim();
         if (f.classeBonus.trim()) dados["classe_bonus"] = f.classeBonus.trim();
         const pago = Number(f.premio || 0) > 0;
-        return rpcSemTipos("registrar_endosso", {
+        return rpcSemTipos(funcao, {
           ...base,
           _forma: pago ? f.forma : "",
           _parcelas: pago ? Number(f.parcelas || 1) : null,
@@ -315,9 +354,16 @@ export function EndossosSection({ a }: { a: Apolice }) {
           _dados: dados,
         });
       },
-      form.tipo === "Cancelamento" ? "Cancelamento registrado." : "Endosso registrado.",
+      editando
+        ? "Endosso corrigido."
+        : form.tipo === "Cancelamento"
+          ? "Cancelamento registrado."
+          : "Endosso registrado.",
     );
-    if (ok) setForm(null);
+    if (ok) {
+      setForm(null);
+      setEditando(null);
+    }
   }
 
   async function excluir(e: Endosso) {
@@ -429,6 +475,18 @@ export function EndossosSection({ a }: { a: Apolice }) {
                       )}
                       <div className="mt-1.5 flex justify-end gap-1">
                         <PdfEndossoButton endossoId={e.id} />
+                        {detalhe && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="size-8"
+                            aria-label="Editar endosso"
+                            title="Editar"
+                            onClick={() => abrirEdicao(e)}
+                          >
+                            <Pencil />
+                          </Button>
+                        )}
                         {ws.isAdmin && (
                           <Button
                             size="icon"
@@ -464,11 +522,13 @@ export function EndossosSection({ a }: { a: Apolice }) {
         open={!!form}
         onClose={() => setForm(null)}
         title={
-          form?.tipo === "Cancelamento"
-            ? "Cancelamento da apólice"
-            : troca
-              ? "Endosso de troca de veículo"
-              : "Novo endosso"
+          editando
+            ? `Editar endosso${editando.numero ? ` ${editando.numero}` : ""}`
+            : form?.tipo === "Cancelamento"
+              ? "Cancelamento da apólice"
+              : troca
+                ? "Endosso de troca de veículo"
+                : "Novo endosso"
         }
         description={`${a.seguradora} ${a.numero} · ${get.clienteNome(a.cliente_id)}`}
         width="w-[min(96vw,680px)]"
@@ -482,7 +542,11 @@ export function EndossosSection({ a }: { a: Apolice }) {
               onClick={() => void salvar()}
               data-testid="salvar-endosso"
             >
-              {form?.tipo === "Cancelamento" ? "Registrar cancelamento" : "Registrar endosso"}
+              {editando
+                ? "Salvar alterações"
+                : form?.tipo === "Cancelamento"
+                  ? "Registrar cancelamento"
+                  : "Registrar endosso"}
             </Button>
           </>
         }
@@ -548,7 +612,7 @@ export function EndossosSection({ a }: { a: Apolice }) {
                   <p className="text-xs text-muted-foreground sm:col-span-2">
                     Veículo atual: <strong>{get.veiculoNome(a.veiculo_id)}</strong>
                   </p>
-                  {outrosVeiculos.length > 0 && (
+                  {veiculosEscolha.length > 0 && (
                     <div className="flex gap-4 text-sm sm:col-span-2">
                       {(
                         [
@@ -568,14 +632,14 @@ export function EndossosSection({ a }: { a: Apolice }) {
                       ))}
                     </div>
                   )}
-                  {form.veiculoModo === "existente" && outrosVeiculos.length > 0 ? (
+                  {form.veiculoModo === "existente" && veiculosEscolha.length > 0 ? (
                     <Campo label="Veículo" className="sm:col-span-2">
                       <select
                         value={form.veiculoId}
                         onChange={(e) => upd({ veiculoId: e.target.value })}
                         className={box}
                       >
-                        {outrosVeiculos.map((v) => (
+                        {veiculosEscolha.map((v) => (
                           <option key={v.id} value={v.id}>
                             {nomeVeiculo(v)}
                           </option>

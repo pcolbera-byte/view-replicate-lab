@@ -451,6 +451,25 @@ const ppB = (await as(admB, `SELECT id FROM produtores WHERE empresa_id=$1 LIMIT
 if (ppA) { await as(admA, `UPDATE empresas SET produtor_padrao_id=$1 WHERE id=$2`, [ppA, pa.empresa_id]); ok((await db.query(`SELECT produtor_padrao_id FROM empresas WHERE id=$1`, [pa.empresa_id])).rows[0].produtor_padrao_id === ppA, 'admin escolhe o produtor padrão da corretora'); }
 if (ppB) ok(!!(await fails_(admA, `UPDATE empresas SET produtor_padrao_id=$1 WHERE id=$2`, [ppB, pa.empresa_id])), 'não aceita produtor de outra corretora');
 
+console.log('\n# Editar endosso');
+{
+  const vOld = (await as(admA, `INSERT INTO veiculos(empresa_id,cliente_id,marca,modelo,placa) VALUES ($1,$2,'VW','GOL','EDT1A11') RETURNING id`, [pa.empresa_id, c])).rows[0].id;
+  const vNew = (await as(admA, `INSERT INTO veiculos(empresa_id,cliente_id,marca,modelo,placa) VALUES ($1,$2,'HONDA','HRV','EDT2B22') RETURNING id`, [pa.empresa_id, c])).rows[0].id;
+  const vOutro = (await as(admA, `INSERT INTO veiculos(empresa_id,cliente_id,marca,modelo,placa) VALUES ($1,$2,'FIAT','TORO','EDT3C33') RETURNING id`, [pa.empresa_id, c])).rows[0].id;
+  const apE = (await as(admA, `INSERT INTO apolices(empresa_id,cliente_id,veiculo_id,seguradora,numero,inicio,vencimento,premio,comissao_percentual) VALUES ($1,$2,$3,'Porto','EDT-1','2026-12-01','2027-12-01',2000,10) RETURNING id`, [pa.empresa_id, c, vOld])).rows[0].id;
+  const e1 = (await as(admA, `SELECT registrar_endosso(_apolice=>$1,_tipo=>'Troca de veículo',_premio=>300,_comissao=>30,_forma=>'Boleto',_parcelas=>3,_vencimento=>'2027-01-10',_veiculo=>$2) id`, [apE, vNew])).rows[0].id;
+  await db.query(`UPDATE parcelas SET status='Pago', data_pagamento='2027-01-10' WHERE endosso_id=$1 AND numero=(SELECT min(numero) FROM parcelas WHERE endosso_id=$1)`, [e1]);
+  const e2 = (await as(admA, `SELECT editar_endosso(_endosso=>$1,_tipo=>'Troca de veículo',_numero=>'END-9',_premio=>400,_comissao=>40,_forma=>'Boleto',_parcelas=>2,_vencimento=>'2027-01-10',_veiculo=>$2) id`, [e1, vOutro])).rows[0].id;
+  const ap2 = (await db.query(`SELECT veiculo_id FROM apolices WHERE id=$1`, [apE])).rows[0];
+  const en2 = (await db.query(`SELECT numero, premio_diferenca::text p, veiculo_anterior_id FROM endossos WHERE id=$1`, [e2])).rows[0];
+  const pc2 = (await db.query(`SELECT string_agg(status || ':' || valor, ',' ORDER BY numero) s FROM parcelas WHERE endosso_id=$1`, [e2])).rows[0].s;
+  const cm2 = (await db.query(`SELECT valor::text v FROM comissoes WHERE endosso_id=$1`, [e2])).rows[0]?.v;
+  ok(ap2.veiculo_id === vOutro && en2.veiculo_anterior_id === vOld, 'editar troca: apólice fica com o veículo corrigido; anterior continua o original');
+  ok(en2.numero === 'END-9' && Number(en2.p) === 400 && pc2 === 'Pago:200.00,Pendente:200.00' && Number(cm2) === 40, `editar: valores, parcelas (1ª continua paga) e comissão (${pc2} | ${cm2})`);
+  ok((await db.query(`SELECT count(*)::int n FROM endossos WHERE apolice_id=$1`, [apE])).rows[0].n === 1, 'editar não duplica o endosso');
+  ok(!!(await fails_(admB, `SELECT editar_endosso(_endosso=>$1,_tipo=>'Alteração de dados')`, [e2])), 'outra corretora não edita');
+}
+
 console.log('\n# Excluir minha conta');
 ok(/único administrador/.test(await fails_(admA, `SELECT excluir_minha_conta()`) || ''), 'único admin com outros usuários precisa promover alguém antes');
 const r1 = (await as(corA, `SELECT excluir_minha_conta() r`)).rows[0].r;
