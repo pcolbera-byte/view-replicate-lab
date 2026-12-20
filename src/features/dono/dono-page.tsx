@@ -220,11 +220,28 @@ export function DonoPage() {
     if (r === false) return;
     setOcupado(l.empresa_id + "x");
     try {
-      const res = await excluirCorretora({ data: { empresaId: l.empresa_id, confirmacao: r } });
+      let res;
+      try {
+        res = await excluirCorretora({ data: { empresaId: l.empresa_id, confirmacao: r } });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "";
+        if (!msg.startsWith("MP_OUTRA_CONTA:")) throw e;
+        const seguir = await confirm({
+          title: "Assinatura em outra conta do Mercado Pago",
+          description: `${msg.replace("MP_OUTRA_CONTA: ", "")} Se ela ainda estiver ativa, cancele pela conta antiga do Mercado Pago (Seu negócio → Assinaturas) para não continuar cobrando. Excluir a corretora mesmo assim?`,
+          confirmLabel: "Excluir mesmo assim",
+          destructive: true,
+        });
+        if (seguir === false) return;
+        res = await excluirCorretora({
+          data: { empresaId: l.empresa_id, confirmacao: r, semMercadoPago: true },
+        });
+      }
       await query.refetch();
       toast.success(
         `Conta de ${l.nome} excluída (${res.usuarios} usuário(s)${res.assinaturaCancelada ? ", assinatura cancelada" : ""}).`,
       );
+      if (res.avisoMercadoPago) toast.warning(res.avisoMercadoPago, { duration: 12000 });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível excluir.");
     } finally {

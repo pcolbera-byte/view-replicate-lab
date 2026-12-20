@@ -329,10 +329,16 @@ function erroRpc(e: { message: string; code?: string }): Error {
  * todos os dados e usuários dela. Exige digitar o nome da corretora. Não vale para a do dono. */
 export const excluirCorretora = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { empresaId: string; confirmacao: string }) => {
-    if (!d?.empresaId || typeof d.empresaId !== "string") throw new Error("Corretora inválida.");
-    return { empresaId: d.empresaId, confirmacao: String(d.confirmacao ?? "") };
-  })
+  .inputValidator(
+    (d: { empresaId: string; confirmacao: string; semMercadoPago?: boolean | undefined }) => {
+      if (!d?.empresaId || typeof d.empresaId !== "string") throw new Error("Corretora inválida.");
+      return {
+        empresaId: d.empresaId,
+        confirmacao: String(d.confirmacao ?? ""),
+        semMercadoPago: d.semMercadoPago === true,
+      };
+    },
+  )
   .handler(async ({ data, context }) => {
     const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
     if (!(await conferirDono(adm, context.userId, context.claims)))
@@ -362,6 +368,7 @@ export const excluirCorretora = createServerFn({ method: "POST" })
 
     // 1) Assinatura: cancela no Mercado Pago para não cobrar mais.
     let assinaturaCancelada = false;
+    let avisoMercadoPago = "";
     const ass = await tabela(adm, "assinaturas")
       .select("status, mp_preapproval_id")
       .eq("empresa_id", data.empresaId)
@@ -375,11 +382,23 @@ export const excluirCorretora = createServerFn({ method: "POST" })
         assinaturaCancelada = true;
       } catch (e) {
         const msg = e instanceof Error ? e.message : "";
-        // Já cancelada lá: segue. Outro erro: para antes de apagar, para não deixar cobrança.
-        if (!/cancel/i.test(msg))
+        // A assinatura é de outra conta do Mercado Pago (ex.: a conta antiga): a chave atual não
+        // tem acesso. O dono decide se segue mesmo assim (avisado na tela).
+        const outraConta = /\((403|404)\)|not authorized|not found/i.test(msg);
+        if (/cancel/i.test(msg)) {
+          // já estava cancelada
+        } else if (outraConta && data.semMercadoPago) {
+          avisoMercadoPago =
+            "A assinatura era de outra conta do Mercado Pago: confira lá se ficou cancelada.";
+        } else if (outraConta) {
+          throw new Error(
+            "MP_OUTRA_CONTA: A assinatura desta corretora foi feita em outra conta do Mercado Pago (provavelmente a antiga), e a conta atual não consegue cancelá-la.",
+          );
+        } else {
           throw new Error(
             `Não consegui cancelar a assinatura no Mercado Pago (${msg}). Cancele por lá e tente de novo.`,
           );
+        }
       }
     }
 
@@ -404,10 +423,16 @@ export const excluirCorretora = createServerFn({ method: "POST" })
       adm,
       context.userId,
       "excluir_corretora",
-      { nome: emp.data.nome, usuarios: Number(r.data ?? 0), arquivos, assinaturaCancelada },
+      {
+        nome: emp.data.nome,
+        usuarios: Number(r.data ?? 0),
+        arquivos,
+        assinaturaCancelada,
+        ...(avisoMercadoPago ? { aviso: avisoMercadoPago } : {}),
+      },
       data.empresaId,
     );
-    return { usuarios: Number(r.data ?? 0), arquivos, assinaturaCancelada };
+    return { usuarios: Number(r.data ?? 0), arquivos, assinaturaCancelada, avisoMercadoPago };
   });
 
 /** Exclui um cadastro que nunca montou corretora (ex.: e-mail não confirmado). */
