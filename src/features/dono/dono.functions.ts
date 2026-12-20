@@ -311,3 +311,121 @@ export const definirLimiteLeituras = createServerFn({ method: "POST" })
     await registrar(adm, context.userId, "limite_ia", { limite: data.limite }, data.empresaId);
     return { ok: true };
   });
+
+type RpcAdm = (
+  f: string,
+  args: Record<string, unknown>,
+) => Promise<{ data: unknown; error: { message: string; code?: string } | null }>;
+
+function erroRpc(e: { message: string; code?: string }): Error {
+  return new Error(
+    e.code === "PGRST202" || /could not find the function/i.test(e.message)
+      ? "Falta rodar a atualização do banco (corretix-dono-excluir.sql)."
+      : e.message,
+  );
+}
+
+/** Exclui a conta de uma corretora: cancela a assinatura no Mercado Pago, apaga os arquivos e
+ * todos os dados e usuários dela. Exige digitar o nome da corretora. Não vale para a do dono. */
+export const excluirCorretora = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { empresaId: string; confirmacao: string }) => {
+    if (!d?.empresaId || typeof d.empresaId !== "string") throw new Error("Corretora inválida.");
+    return { empresaId: d.empresaId, confirmacao: String(d.confirmacao ?? "") };
+  })
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
+    if (!(await conferirDono(adm, context.userId, context.claims)))
+      throw new Error("Acesso restrito ao dono da plataforma.");
+    const eu = await adm
+      .from("profiles")
+      .select("empresa_id")
+      .eq("id", context.userId)
+      .maybeSingle();
+    if (eu.data?.empresa_id === data.empresaId)
+      throw new Error("Esta é a sua corretora: ela não pode ser excluída por aqui.");
+    const emp = await adm
+      .from("empresas")
+      .select("id, nome")
+      .eq("id", data.empresaId)
+      .maybeSingle();
+    if (!emp.data) throw new Error("Corretora não encontrada.");
+    const norm = (s: string) =>
+      s
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase();
+    if (norm(data.confirmacao) !== norm(emp.data.nome))
+      throw new Error("O nome digitado não confere. Nada foi excluído.");
+
+    // 1) Assinatura: cancela no Mercado Pago para não cobrar mais.
+    let assinaturaCancelada = false;
+    const ass = await tabela(adm, "assinaturas")
+      .select("status, mp_preapproval_id")
+      .eq("empresa_id", data.empresaId)
+      .maybeSingle();
+    const pre = (ass.data as { status?: string; mp_preapproval_id?: string | null } | null)
+      ?.mp_preapproval_id;
+    if (pre) {
+      const { cancelarPreapproval } = await import("@/lib/billing/mercadopago.server");
+      try {
+        await cancelarPreapproval(pre);
+        assinaturaCancelada = true;
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : "";
+        // Já cancelada lá: segue. Outro erro: para antes de apagar, para não deixar cobrança.
+        if (!/cancel/i.test(msg))
+          throw new Error(
+            `Não consegui cancelar a assinatura no Mercado Pago (${msg}). Cancele por lá e tente de novo.`,
+          );
+      }
+    }
+
+    // 2) Arquivos (documentos e logo) da pasta da corretora.
+    const pasta = adm.storage.from("documentos");
+    let arquivos = 0;
+    for (let i = 0; i < 50; i++) {
+      const l = await pasta.list(data.empresaId, { limit: 1000 });
+      const lista = Array.isArray(l.data) ? l.data : [];
+      const nomes = lista.map((f) => `${data.empresaId}/${f.name}`);
+      if (!nomes.length) break;
+      const r = await pasta.remove(nomes);
+      if (r.error) break;
+      arquivos += nomes.length;
+    }
+
+    // 3) Dados e usuários.
+    const rpc = adm.rpc as unknown as RpcAdm;
+    const r = await rpc.call(adm, "dono_excluir_corretora", { _empresa: data.empresaId });
+    if (r.error) throw erroRpc(r.error);
+    await registrar(
+      adm,
+      context.userId,
+      "excluir_corretora",
+      { nome: emp.data.nome, usuarios: Number(r.data ?? 0), arquivos, assinaturaCancelada },
+      data.empresaId,
+    );
+    return { usuarios: Number(r.data ?? 0), arquivos, assinaturaCancelada };
+  });
+
+/** Exclui um cadastro que nunca montou corretora (ex.: e-mail não confirmado). */
+export const excluirCadastroSemCorretora = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: { userId: string }) => {
+    if (!d?.userId || typeof d.userId !== "string") throw new Error("Cadastro inválido.");
+    return { userId: d.userId };
+  })
+  .handler(async ({ data, context }) => {
+    const { supabaseAdmin: adm } = await import("@/integrations/supabase/client.server");
+    if (!(await conferirDono(adm, context.userId, context.claims)))
+      throw new Error("Acesso restrito ao dono da plataforma.");
+    if (data.userId === context.userId) throw new Error("Esta é a sua conta.");
+    const { data: u } = await adm.auth.admin.getUserById(data.userId);
+    const rpc = adm.rpc as unknown as RpcAdm;
+    const r = await rpc.call(adm, "dono_excluir_usuario", { _uid: data.userId });
+    if (r.error) throw erroRpc(r.error);
+    await registrar(adm, context.userId, "excluir_cadastro", { email: u?.user?.email ?? "" });
+    return { ok: true };
+  });

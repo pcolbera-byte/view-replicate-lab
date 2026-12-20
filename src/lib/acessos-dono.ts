@@ -18,6 +18,10 @@ export function descreverAcessoDono(acao: string, detalhes: unknown): string {
       return "Isentou a assinatura";
     case "assinatura_remover_isencao":
       return "Removeu a isenção da assinatura";
+    case "excluir_corretora":
+      return `Excluiu a conta da corretora ${String(d["nome"] ?? "")} (${Number(d["usuarios"] ?? 0)} usuário(s))`;
+    case "excluir_cadastro":
+      return `Excluiu o cadastro sem corretora ${String(d["email"] ?? "")}`;
     case "limite_ia":
       return d["limite"] === null || d["limite"] === undefined
         ? "Voltou o limite de leituras de PDF com IA para o padrão"

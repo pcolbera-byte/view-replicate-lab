@@ -470,6 +470,23 @@ console.log('\n# Editar endosso');
   ok(!!(await fails_(admB, `SELECT editar_endosso(_endosso=>$1,_tipo=>'Alteração de dados')`, [e2])), 'outra corretora não edita');
 }
 
+console.log('\n# Dono exclui conta de corretora');
+{
+  const admX = await signup('xis@x.com', { nome: 'Xis' });
+  const empX = (await db.query('SELECT empresa_id FROM profiles WHERE id=$1', [admX])).rows[0].empresa_id;
+  await as(admX, `SELECT gerar_dados_demo()`);
+  ok(!!(await fails_(admX, `SELECT dono_excluir_corretora($1)`, [empX])), 'usuário da corretora não chama a exclusão do dono');
+  ok(!!(await fails_(admA, `SELECT dono_excluir_corretora($1)`, [empX])), 'outra corretora não chama a exclusão do dono');
+  ok(!!(await fails_(admA, `SELECT dono_excluir_usuario($1)`, [admX])), 'exclusão de cadastro também só pelo servidor');
+  const comoServidor = async (sql, params) => { await db.exec('SET ROLE service_role'); try { return await db.query(sql, params); } finally { await db.exec('RESET ROLE'); } };
+  ok(/pertence a uma corretora/.test(await comoServidor(`SELECT dono_excluir_usuario($1)`, [admX]).then(() => '', (e) => e.message)), 'cadastro com corretora só sai pela corretora');
+  const cliA = (await as(admA, `SELECT count(*)::int n FROM clientes`)).rows[0].n;
+  const n = (await comoServidor(`SELECT dono_excluir_corretora($1) n`, [empX])).rows[0].n;
+  const sobraX = (await db.query(`SELECT (SELECT count(*) FROM empresas WHERE id=$1) + (SELECT count(*) FROM clientes WHERE empresa_id=$1) + (SELECT count(*) FROM apolices WHERE empresa_id=$1) + (SELECT count(*) FROM parcelas WHERE empresa_id=$1) + (SELECT count(*) FROM profiles WHERE empresa_id=$1) + (SELECT count(*) FROM auth.users WHERE id=$2) AS n`, [empX, admX])).rows[0].n;
+  ok(n === 1 && Number(sobraX) === 0, `servidor (dono) apaga corretora, dados e usuários (${n} usuário, sobra ${sobraX})`);
+  ok((await as(admA, `SELECT count(*)::int n FROM clientes`)).rows[0].n === cliA, 'outras corretoras não são afetadas');
+}
+
 console.log('\n# Excluir minha conta');
 ok(/único administrador/.test(await fails_(admA, `SELECT excluir_minha_conta()`) || ''), 'único admin com outros usuários precisa promover alguém antes');
 const r1 = (await as(corA, `SELECT excluir_minha_conta() r`)).rows[0].r;

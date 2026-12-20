@@ -10,6 +10,7 @@ import {
   LoaderCircle,
   Mail,
   ShieldCheck,
+  Trash2,
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -33,6 +34,8 @@ import { PLANO, valorBR } from "@/lib/plano";
 import type { Tone } from "@/lib/domain";
 import {
   definirLimiteLeituras,
+  excluirCadastroSemCorretora,
+  excluirCorretora,
   listarAcessosDono,
   listarCorretoras,
   registrarExportacao,
@@ -200,6 +203,50 @@ export function DonoPage() {
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível alterar.");
+    } finally {
+      setOcupado("");
+    }
+  }
+
+  async function excluirConta(l: Linha) {
+    const r = await confirm({
+      title: `Excluir a conta de ${l.nome}?`,
+      description: `Apaga para sempre todos os dados da corretora (${l.clientes} cliente(s), ${l.apolices} apólice(s), parcelas, comissões, documentos) e os ${l.usuarios} usuário(s) dela. A assinatura no Mercado Pago é cancelada. Não dá para desfazer. Para confirmar, digite o nome da corretora: ${l.nome}`,
+      confirmLabel: "Excluir para sempre",
+      destructive: true,
+      inputLabel: "Nome da corretora",
+      inputRequired: true,
+    });
+    if (r === false) return;
+    setOcupado(l.empresa_id + "x");
+    try {
+      const res = await excluirCorretora({ data: { empresaId: l.empresa_id, confirmacao: r } });
+      await query.refetch();
+      toast.success(
+        `Conta de ${l.nome} excluída (${res.usuarios} usuário(s)${res.assinaturaCancelada ? ", assinatura cancelada" : ""}).`,
+      );
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível excluir.");
+    } finally {
+      setOcupado("");
+    }
+  }
+
+  async function excluirCadastro(u: SemCorretora) {
+    const ok = await confirm({
+      title: "Excluir este cadastro?",
+      description: `${u.nome || "Sem nome"}${u.email ? ` · ${u.email}` : ""}. A pessoa não montou corretora; o login dela é apagado.`,
+      confirmLabel: "Excluir",
+      destructive: true,
+    });
+    if (ok === false) return;
+    setOcupado(u.id);
+    try {
+      await excluirCadastroSemCorretora({ data: { userId: u.id } });
+      await query.refetch();
+      toast.success("Cadastro excluído.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível excluir.");
     } finally {
       setOcupado("");
     }
@@ -384,6 +431,18 @@ export function DonoPage() {
                   )}
                 </div>
                 <div className="flex flex-wrap gap-1.5 lg:justify-end">
+                  {l.empresa_id !== ws.empresa.id && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-destructive"
+                      disabled={!!ocupado}
+                      onClick={() => void excluirConta(l)}
+                      data-testid="dono-excluir-corretora"
+                    >
+                      <Trash2 /> Excluir conta
+                    </Button>
+                  )}
                   {query.data?.cobrancaAtiva === false ? (
                     <span className="text-xs text-muted-foreground">Sem cobrança</span>
                   ) : (
@@ -475,6 +534,16 @@ export function DonoPage() {
                 <p className="text-xs text-muted-foreground lg:w-56 lg:text-right">
                   Cadastro {u.criado_em ? dateTimeBR(u.criado_em) : "—"}
                 </p>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-destructive"
+                  disabled={!!ocupado}
+                  onClick={() => void excluirCadastro(u)}
+                  data-testid="dono-excluir-cadastro"
+                >
+                  <Trash2 /> Excluir
+                </Button>
               </div>
             ))}
           </div>
