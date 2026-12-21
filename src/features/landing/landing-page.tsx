@@ -3,6 +3,9 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   BellRing,
+  FileSearch,
+  FileSignature,
+  LockKeyhole,
   Check,
   MessageCircle,
   PieChart,
@@ -17,6 +20,7 @@ import { BrandMark, Wordmark } from "@/components/brand/logo";
 import { supabase } from "@/integrations/supabase/client";
 import { isNativeApp } from "@/lib/native";
 import { LEGAL } from "@/lib/legal";
+import { FAQ } from "./faq";
 import { PLANO, valorBR } from "@/lib/plano";
 
 const RECURSOS = [
@@ -35,7 +39,25 @@ const RECURSOS = [
     icon: Wallet,
     titulo: "Parcelas e comissões",
     texto:
-      "Comissões previstas e recebidas por mês, conferência com a seguradora e rateio entre produtores.",
+      "Parcelas com baixa automática no vencimento, comissões previstas e recebidas por mês e rateio entre produtores.",
+  },
+  {
+    icon: FileSearch,
+    titulo: "Proposta e apólice em PDF com IA",
+    texto:
+      "Envie o PDF da proposta, da apólice ou do endosso: o sistema lê e preenche cliente, veículo, valores e vigência.",
+  },
+  {
+    icon: FileSignature,
+    titulo: "Endossos e troca de veículo",
+    texto:
+      "Endosso com diferença de prêmio, novo veículo, parcelas e comissão, sem perder o histórico da apólice.",
+  },
+  {
+    icon: LockKeyhole,
+    titulo: "Dados protegidos",
+    texto:
+      "Cada corretora só vê os próprios dados, com verificação em duas etapas e backup quando você quiser.",
   },
   {
     icon: UsersRound,
@@ -53,18 +75,6 @@ const RECURSOS = [
     texto: "Mesma carteira no escritório e na rua, com app para Android e iPhone.",
   },
 ];
-
-const FAQ = [
-  [
-    "Preciso cadastrar cartão para testar?",
-    `Não. São ${PLANO.testeDias} dias grátis com tudo liberado. Se gostar, assine pelo site.`,
-  ],
-  ["Posso cancelar quando quiser?", "Pode. Sem multa: o acesso segue até o fim do mês já pago."],
-  [
-    "Meus dados ficam protegidos?",
-    "Cada corretora só enxerga os próprios dados, com acesso por senha e conexão criptografada.",
-  ],
-] as const;
 
 export function LandingPage() {
   const navigate = useNavigate();
@@ -153,7 +163,7 @@ export function LandingPage() {
       <section id="recursos" className="mx-auto max-w-6xl scroll-mt-8 px-4 py-20 sm:px-6">
         <p className="text-xs font-bold uppercase tracking-widest text-celeste">Recursos</p>
         <h2 className="mt-2 max-w-2xl font-display text-3xl font-bold">
-          Feito para a rotina de quem vive de renovação
+          Sistema para corretora de seguros feito para a rotina de renovação
         </h2>
         <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {RECURSOS.map((r) => (
@@ -194,6 +204,7 @@ export function LandingPage() {
                 "Renovações, parcelas, sinistros e comissões",
                 "Produtores com rateio de comissão",
                 "Relatórios em PDF e Excel",
+                "Leitura de proposta e apólice em PDF com IA",
                 "App para Android e iPhone",
                 "Usuários da equipe com permissões",
               ].map((t) => (

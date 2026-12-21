@@ -5,7 +5,10 @@ import { pageHead } from "@/lib/seo";
 
 export const Route = createFileRoute("/privacidade")({
   staticData: { sitemap: true },
-  head: () => pageHead("Política de privacidade", "Como o Corretix trata os dados pessoais."),
+  head: () =>
+    pageHead("Política de privacidade", "Como o Corretix trata os dados pessoais.", {
+      path: "/privacidade",
+    }),
   component: Privacidade,
 });
 

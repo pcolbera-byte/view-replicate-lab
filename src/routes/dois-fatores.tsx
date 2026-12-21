@@ -12,7 +12,7 @@ import { confirmarCodigo, fatorAtivo, pendencia2fa } from "@/features/seguranca/
 export const Route = createFileRoute("/dois-fatores")({
   staticData: { sitemap: false },
   ssr: false,
-  head: () => pageHead("Verificação em duas etapas"),
+  head: () => pageHead("Verificação em duas etapas", undefined, { noindex: true }),
   component: DoisFatores,
 });
 

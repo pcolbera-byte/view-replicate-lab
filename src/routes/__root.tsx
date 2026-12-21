@@ -80,7 +80,17 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { name: "theme-color", content: "#0c3164" },
       { property: "og:type", content: "website" },
+      { property: "og:site_name", content: "Corretix" },
+      { property: "og:locale", content: "pt_BR" },
+      { property: "og:image", content: "https://corretix.com.br/og-image.png" },
+      { property: "og:image:width", content: "1200" },
+      { property: "og:image:height", content: "630" },
+      {
+        property: "og:image:alt",
+        content: "Corretix — sistema para corretora de seguros",
+      },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: "https://corretix.com.br/og-image.png" },
     ],
     links: [
       {

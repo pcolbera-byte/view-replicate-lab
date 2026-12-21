@@ -8,6 +8,8 @@ import { pendencia2fa } from "@/features/seguranca/dois-fatores";
 // com a sessão do usuário; o isolamento por corretora é garantido pelo RLS do banco.
 export const Route = createFileRoute("/_authenticated")({
   staticData: { sitemap: "exclude-subtree" },
+  // Telas internas não aparecem no Google.
+  head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
   ssr: false,
   beforeLoad: async () => {
     const { data, error } = await supabase.auth.getSession();

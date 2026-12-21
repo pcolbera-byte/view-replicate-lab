@@ -11,10 +11,7 @@ import { AuthLayout, Notice } from "@/components/auth/auth-layout";
 export const Route = createFileRoute("/redefinir-senha")({
   staticData: { sitemap: false },
   ssr: false,
-  head: () => {
-    const head = pageHead("Nova senha");
-    return { ...head, meta: [...head.meta, { name: "robots", content: "noindex" }] };
-  },
+  head: () => pageHead("Nova senha", undefined, { noindex: true }),
   component: ResetPassword,
 });
 
